@@ -30,8 +30,8 @@ from app.repositories.tags import TagRepository
 from app.repositories.uploads import UploadRepository
 from app.repositories.users import UserRepository
 from app.repositories.votes import VoteRepository
-from app.services.announcements import AnnouncementService
 from app.services.admin_tasks import AdminTaskService
+from app.services.announcements import AnnouncementService
 from app.services.audit import AuditService
 from app.services.boards import BoardService
 from app.services.changelogs import ChangelogService

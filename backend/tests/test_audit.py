@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 import jwt
 import pytest
@@ -134,11 +134,11 @@ async def test_audit_log_records_status_change(
 
 
 async def test_admin_upload_cleanup_endpoint(client: AsyncClient, sqlite_conn) -> None:
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from tests.conftest import insert_upload
 
-    old = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=48)
+    old = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=48)
     insert_upload(sqlite_conn, object_key="uploads/orphan.png", created_at=old)
     storage = FakeStorage()
     app.dependency_overrides[get_storage_backend] = lambda: storage

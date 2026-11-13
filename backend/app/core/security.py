@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlparse
 
 import jwt
@@ -59,8 +59,10 @@ def verify_sso_token(token: str) -> SSOClaims:
     raise AppException(401, code="INVALID_SSO_TOKEN", detail="SSO token 无效或已过期")
 
 
-def _encode(user_id: int, email: str, role: str, *, token_type: str, lifetime: timedelta) -> str:
-    now = datetime.now(timezone.utc)
+def _encode(
+    user_id: int, email: str, role: str, *, token_type: str, lifetime: timedelta
+) -> str:
+    now = datetime.now(UTC)
     payload = {
         "sub": str(user_id),
         "email": email,

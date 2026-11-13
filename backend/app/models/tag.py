@@ -15,7 +15,6 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
-    Uuid,
     false,
     func,
 )

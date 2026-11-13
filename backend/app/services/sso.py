@@ -51,16 +51,18 @@ async def merge_anonymous_identity(
     )
 
     votes = (
-        await session.execute(
-            select(Vote).where(Vote.anonymous_token == anonymous_token)
+        (
+            await session.execute(
+                select(Vote).where(Vote.anonymous_token == anonymous_token)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     for vote in votes:
         existing = await session.scalar(
-            select(Vote.id).where(
-                Vote.post_id == vote.post_id, Vote.user_id == user_id
-            )
+            select(Vote.id).where(Vote.post_id == vote.post_id, Vote.user_id == user_id)
         )
         if existing is not None:
             await session.delete(vote)

@@ -142,7 +142,9 @@ async def test_session_expired_header(client: AsyncClient, auth_env) -> None:
 
     client.cookies.delete("feedback_access")
     await client.get(
-        "/api/sso/jwt", params={"token": sso_token(), "return_to": "/"}, follow_redirects=False
+        "/api/sso/jwt",
+        params={"token": sso_token(), "return_to": "/"},
+        follow_redirects=False,
     )
     valid = await client.get("/api/v1/auth/me")
     assert valid.headers.get("x-session-expired") is None

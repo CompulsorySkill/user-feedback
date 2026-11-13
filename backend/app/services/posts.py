@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
-from typing import Any
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -418,7 +417,7 @@ class PostService:
             if post.status == "completed":
                 task = await self.timeline.get_task(post.id)
                 if task is not None and task.completed_at is None:
-                    task.completed_at = datetime.now(timezone.utc)
+                    task.completed_at = datetime.now(UTC)
 
         await self.session.commit()
         return await self.get(post_id, identity)
@@ -450,7 +449,7 @@ class PostService:
                 409, code="TASK_NOT_AVAILABLE", detail="当前状态不能接受任务"
             )
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         previous_status = post.status
         if post.status in {"open", "planned"}:
             post.status = "in_progress"
@@ -491,7 +490,7 @@ class PostService:
 
         previous_status = post.status
         post.status = "completed"
-        task.completed_at = datetime.now(timezone.utc)
+        task.completed_at = datetime.now(UTC)
         self.timeline.add_event(
             post_id=post.id,
             event_type="task_completed",

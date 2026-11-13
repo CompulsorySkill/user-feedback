@@ -51,6 +51,12 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen
 
+      - name: Ruff check
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
       - name: Alembic upgrade on Postgres
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/test

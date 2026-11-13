@@ -60,9 +60,7 @@ def ensure_bucket(client) -> None:
         ) from exc
 
 
-def upload_file(
-    client, path: Path, object_key: str, content_type: str
-) -> None:
+def upload_file(client, path: Path, object_key: str, content_type: str) -> None:
     client.put_object(
         Bucket=settings.s3_bucket,
         Key=object_key,

@@ -110,8 +110,7 @@ class BoardService:
                 409,
                 code="BOARD_NOT_EMPTY",
                 detail=(
-                    f"看板下仍有 {post_count} 条反馈；"
-                    "确认级联删除请带 force=true 重试"
+                    f"看板下仍有 {post_count} 条反馈；确认级联删除请带 force=true 重试"
                 ),
             )
         await self.boards.delete_with_content(board)

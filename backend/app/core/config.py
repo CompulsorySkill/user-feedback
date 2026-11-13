@@ -121,7 +121,7 @@ class Settings(BaseSettings):
         return None if value == "" else value
 
     @model_validator(mode="after")
-    def _require_production_settings(self) -> "Settings":
+    def _require_production_settings(self) -> Settings:
         """生产环境必须显式配置鉴权与对象存储，避免带开发默认值上线。"""
         if not self.is_production:
             return self

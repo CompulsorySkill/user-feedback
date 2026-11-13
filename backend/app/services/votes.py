@@ -40,9 +40,7 @@ class VoteService:
         post, board, _author = row
 
         if post.status == "closed":
-            raise AppException(
-                403, code="POST_CLOSED", detail="反馈已关闭，不能投票"
-            )
+            raise AppException(403, code="POST_CLOSED", detail="反馈已关闭，不能投票")
 
         user_id: int | None = None
         anonymous_token: str | None = None
@@ -67,13 +65,9 @@ class VoteService:
         return int(count or 0)
 
     async def add(self, post_id: uuid.UUID, identity: Identity) -> VoteResponse:
-        _post, _board, user_id, anonymous_token = await self._target(
-            post_id, identity
-        )
+        _post, _board, user_id, anonymous_token = await self._target(post_id, identity)
         assert identity is not None
-        await enforce_rate_limit(
-            self.session, identity_key=identity.key, action="vote"
-        )
+        await enforce_rate_limit(self.session, identity_key=identity.key, action="vote")
 
         if await self.votes.exists(
             post_id, user_id=user_id, anonymous_token=anonymous_token
@@ -82,9 +76,7 @@ class VoteService:
             await self.session.commit()
             return VoteResponse(voted=True, vote_count=count)
 
-        self.votes.add(
-            post_id, user_id=user_id, anonymous_token=anonymous_token
-        )
+        self.votes.add(post_id, user_id=user_id, anonymous_token=anonymous_token)
         try:
             await self.session.flush()
         except IntegrityError:
@@ -99,18 +91,12 @@ class VoteService:
             .values(vote_count=Post.vote_count + 1)
         )
         await self.session.commit()
-        return VoteResponse(
-            voted=True, vote_count=await self._current_count(post_id)
-        )
+        return VoteResponse(voted=True, vote_count=await self._current_count(post_id))
 
     async def remove(self, post_id: uuid.UUID, identity: Identity) -> VoteResponse:
-        _post, _board, user_id, anonymous_token = await self._target(
-            post_id, identity
-        )
+        _post, _board, user_id, anonymous_token = await self._target(post_id, identity)
         assert identity is not None
-        await enforce_rate_limit(
-            self.session, identity_key=identity.key, action="vote"
-        )
+        await enforce_rate_limit(self.session, identity_key=identity.key, action="vote")
 
         removed = await self.votes.remove(
             post_id, user_id=user_id, anonymous_token=anonymous_token
@@ -120,12 +106,8 @@ class VoteService:
                 update(Post)
                 .where(Post.id == post_id)
                 .values(
-                    vote_count=case(
-                        (Post.vote_count > 0, Post.vote_count - 1), else_=0
-                    )
+                    vote_count=case((Post.vote_count > 0, Post.vote_count - 1), else_=0)
                 )
             )
         await self.session.commit()
-        return VoteResponse(
-            voted=False, vote_count=await self._current_count(post_id)
-        )
+        return VoteResponse(voted=False, vote_count=await self._current_count(post_id))

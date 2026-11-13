@@ -11,6 +11,7 @@ Create Date: 2026-10-24 20:40:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0002_guest_name_env"

@@ -7,9 +7,9 @@ import sqlite3
 import uuid
 
 import pytest
-from alembic import command
 
-from tests.conftest import alembic_config, sqlite_url
+from alembic import command
+from tests.conftest import alembic_config
 
 EXPECTED_TABLES = {
     "announcement_attachments",

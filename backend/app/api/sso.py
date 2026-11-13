@@ -31,6 +31,7 @@ def _frontend_target(return_to: str | None) -> str:
     """站内目标路径补上 BASE_PATH，子路径部署时浏览器跳转才对。"""
     return f"{settings.base_prefix}{validate_return_to(return_to)}"
 
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sso", tags=["sso"])

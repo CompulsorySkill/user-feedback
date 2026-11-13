@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,13 +11,19 @@ from app.core.errors import AppException
 from app.core.pagination import decode_cursor, encode_cursor
 from app.models import (
     Announcement as AnnouncementRow,
+)
+from app.models import (
     AnnouncementAttachment as AnnouncementAttachmentRow,
+)
+from app.models import (
     User,
 )
 from app.repositories.announcements import AnnouncementRepository
 from app.repositories.uploads import UploadRepository
 from app.schemas.announcement import (
     AnnouncementAttachment as AnnouncementAttachmentSchema,
+)
+from app.schemas.announcement import (
     AnnouncementCreateRequest,
     AnnouncementDetail,
     AnnouncementSummary,
@@ -262,7 +268,7 @@ class AnnouncementService:
         if entry is None:
             raise AppException(404, code="ANNOUNCEMENT_NOT_FOUND", detail="公告不存在")
         entry.is_published = True
-        entry.published_at = entry.published_at or datetime.now(timezone.utc)
+        entry.published_at = entry.published_at or datetime.now(UTC)
         await self.session.commit()
         return await self.get(announcement_id, viewer_is_admin=True)
 

@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Generic, TypeVar
+from datetime import UTC, datetime
 
 from pydantic import BaseModel, field_serializer
-
-T = TypeVar("T")
 
 
 def to_utc(value: datetime | None) -> datetime | None:
@@ -15,8 +12,8 @@ def to_utc(value: datetime | None) -> datetime | None:
     if value is None:
         return None
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 class UTCModel(BaseModel):
@@ -26,7 +23,7 @@ class UTCModel(BaseModel):
         return utc_value.isoformat() if utc_value is not None else None
 
 
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     """keyset 分页响应：``next_cursor`` 为 null 表示没有更多。"""
 
     items: list[T]

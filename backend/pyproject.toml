@@ -17,10 +17,10 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "black>=26.10.1",
     "httpx>=0.28",
     "pytest>=8",
     "pytest-asyncio>=1",
+    "ruff>=0.17.5",
 ]
 
 [tool.pytest.ini_options]
@@ -28,9 +28,14 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 filterwarnings = ["error::DeprecationWarning"]
 
-[tool.black]
+[tool.ruff]
 line-length = 88
-target-version = ["py312"]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+# E501 只会命中中文注释，行宽由 ruff format 负责；B008 是 FastAPI `Depends` 的惯用写法。
+ignore = ["E501", "B008"]
 
 [tool.uv]
 # 官方 PyPI 作为默认源：机器级 uv 镜像配置（如 USTC）会被这里覆盖，

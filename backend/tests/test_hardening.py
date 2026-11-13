@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -25,7 +25,9 @@ BASE = datetime(2026, 3, 1, 12, 0, 0)
 @pytest.fixture
 def sso_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(settings, "sso_secrets", [SECRET])
-    monkeypatch.setattr(settings, "session_jwt_secret", "hardening-session-0123456789abcdef")
+    monkeypatch.setattr(
+        settings, "session_jwt_secret", "hardening-session-0123456789abcdef"
+    )
     monkeypatch.setattr(settings, "admin_emails", "admin@example.com")
     monkeypatch.setattr(settings, "sso_return_to_default", "/")
 
@@ -49,9 +51,7 @@ async def _login_admin(client: AsyncClient) -> None:
 def doc(text: str = "正文") -> dict:
     return {
         "type": "doc",
-        "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
-        ],
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
     }
 
 
@@ -98,7 +98,7 @@ def test_sso_token_redacted_from_access_log() -> None:
 async def test_cleanup_removes_only_expired_windows(db_path) -> None:
     engine = create_async_engine(sqlite_url(db_path))
     sessionmaker = async_sessionmaker(engine, expire_on_commit=False)
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = datetime.now(UTC).replace(tzinfo=None)
 
     try:
         async with sessionmaker() as session:
@@ -126,9 +126,7 @@ async def test_cleanup_removes_only_expired_windows(db_path) -> None:
         async with sessionmaker() as session:
             keys = [
                 row.identity_key
-                for row in (
-                    await session.execute(select(RateLimitCounter))
-                ).scalars()
+                for row in (await session.execute(select(RateLimitCounter))).scalars()
             ]
         assert keys == ["anon:new"]
     finally:
@@ -140,9 +138,7 @@ async def test_cleanup_removes_only_expired_windows(db_path) -> None:
 # --------------------------------------------------------------------------- #
 
 
-async def test_rich_text_rejects_unknown_node(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_rich_text_rejects_unknown_node(client: AsyncClient, sqlite_conn) -> None:
     insert_board(sqlite_conn)
     content = {
         "type": "doc",
@@ -159,9 +155,7 @@ async def test_rich_text_rejects_unknown_node(
     assert response.json()["code"] == "INVALID_CONTENT"
 
 
-async def test_rich_text_rejects_unknown_mark(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_rich_text_rejects_unknown_mark(client: AsyncClient, sqlite_conn) -> None:
     insert_board(sqlite_conn)
     content = {
         "type": "doc",
@@ -186,9 +180,7 @@ async def test_rich_text_rejects_unknown_mark(
     assert response.status_code == 400
 
 
-async def test_rich_text_rejects_unsafe_link(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_rich_text_rejects_unsafe_link(client: AsyncClient, sqlite_conn) -> None:
     insert_board(sqlite_conn)
     content = {
         "type": "doc",

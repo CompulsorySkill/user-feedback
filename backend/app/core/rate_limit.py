@@ -6,7 +6,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
@@ -27,11 +27,11 @@ RATE_LIMITS: dict[str, tuple[int, int]] = {
 
 
 def _window_start(window_seconds: int) -> datetime:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     epoch = int(now.timestamp())
-    return datetime.fromtimestamp(
-        epoch - epoch % window_seconds, tz=timezone.utc
-    ).replace(tzinfo=None)
+    return datetime.fromtimestamp(epoch - epoch % window_seconds, tz=UTC).replace(
+        tzinfo=None
+    )
 
 
 async def enforce_rate_limit(
@@ -79,7 +79,7 @@ async def enforce_rate_limit(
 
 async def cleanup_rate_limit_counters(session: AsyncSession) -> int:
     """清理 1 小时前的窗口，防止计数表膨胀。"""
-    cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=1)
+    cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
     result = await session.execute(
         delete(RateLimitCounter).where(RateLimitCounter.window_start < cutoff)
     )

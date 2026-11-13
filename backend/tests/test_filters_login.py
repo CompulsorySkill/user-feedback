@@ -16,9 +16,7 @@ BASE = datetime(2026, 4, 1, 12, 0, 0)
 def doc(text: str = "正文") -> dict:
     return {
         "type": "doc",
-        "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": text}]}
-        ],
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}],
     }
 
 
@@ -124,7 +122,9 @@ async def test_status_filter(client: AsyncClient, sqlite_conn) -> None:
     assert [item["title"] for item in closed.json()["items"]] == ["closed-3"]
 
 
-async def test_invalid_status_and_sort_rejected(client: AsyncClient, sqlite_conn) -> None:
+async def test_invalid_status_and_sort_rejected(
+    client: AsyncClient, sqlite_conn
+) -> None:
     insert_board(sqlite_conn)
 
     bad_status = await client.get(
@@ -162,18 +162,14 @@ async def test_search_matches_title_and_excerpt(
         created_at=BASE - timedelta(minutes=2),
     )
 
-    response = await client.get(
-        "/api/v1/boards/product/posts", params={"q": "alpha"}
-    )
+    response = await client.get("/api/v1/boards/product/posts", params={"q": "alpha"})
 
     assert response.status_code == 200
     titles = [item["title"] for item in response.json()["items"]]
     assert titles == ["搜索关键词 Alpha", "另一条反馈"]
 
 
-async def test_search_combines_status_filter(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_search_combines_status_filter(client: AsyncClient, sqlite_conn) -> None:
     board_id = insert_board(sqlite_conn)
     insert_post(
         sqlite_conn,
@@ -198,13 +194,9 @@ async def test_search_combines_status_filter(
     assert [item["status"] for item in response.json()["items"]] == ["closed"]
 
 
-async def test_search_escapes_sql_wildcards(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_search_escapes_sql_wildcards(client: AsyncClient, sqlite_conn) -> None:
     board_id = insert_board(sqlite_conn)
-    insert_post(
-        sqlite_conn, board_id=board_id, title="完成度 100%", created_at=BASE
-    )
+    insert_post(sqlite_conn, board_id=board_id, title="完成度 100%", created_at=BASE)
     insert_post(
         sqlite_conn,
         board_id=board_id,
@@ -212,9 +204,7 @@ async def test_search_escapes_sql_wildcards(
         created_at=BASE - timedelta(minutes=1),
     )
 
-    response = await client.get(
-        "/api/v1/boards/product/posts", params={"q": "%"}
-    )
+    response = await client.get("/api/v1/boards/product/posts", params={"q": "%"})
 
     assert [item["title"] for item in response.json()["items"]] == ["完成度 100%"]
 
@@ -222,9 +212,7 @@ async def test_search_escapes_sql_wildcards(
 async def test_search_query_length_limit(client: AsyncClient, sqlite_conn) -> None:
     insert_board(sqlite_conn)
 
-    response = await client.get(
-        "/api/v1/boards/product/posts", params={"q": "x" * 101}
-    )
+    response = await client.get("/api/v1/boards/product/posts", params={"q": "x" * 101})
 
     assert response.status_code == 422
 

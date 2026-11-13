@@ -11,6 +11,7 @@ Upload / RateLimitCounter 八张表，以及 keyset 分页索引与 Vote 部分�
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0001_initial"
@@ -28,7 +29,10 @@ def upgrade() -> None:
         sa.Column("description", sa.Text(), nullable=True),
         sa.Column("is_public", sa.Boolean(), server_default=sa.true(), nullable=False),
         sa.Column(
-            "allow_guest_posting", sa.Boolean(), server_default=sa.true(), nullable=False
+            "allow_guest_posting",
+            sa.Boolean(),
+            server_default=sa.true(),
+            nullable=False,
         ),
         sa.Column(
             "allow_guest_voting", sa.Boolean(), server_default=sa.true(), nullable=False
@@ -54,9 +58,7 @@ def upgrade() -> None:
         sa.Column("id", sa.Integer(), autoincrement=True, nullable=False),
         sa.Column("email", sa.String(length=320), nullable=False),
         sa.Column("display_name", sa.String(length=128), nullable=True),
-        sa.Column(
-            "role", sa.String(length=10), server_default="user", nullable=False
-        ),
+        sa.Column("role", sa.String(length=10), server_default="user", nullable=False),
         sa.Column("sso_provider", sa.String(length=64), nullable=True),
         sa.Column(
             "created_at",
@@ -82,7 +84,9 @@ def upgrade() -> None:
         sa.Column("title", sa.String(length=200), nullable=False),
         sa.Column("content", sa.JSON(), nullable=False),
         sa.Column("excerpt", sa.String(length=500), server_default="", nullable=False),
-        sa.Column("status", sa.String(length=20), server_default="open", nullable=False),
+        sa.Column(
+            "status", sa.String(length=20), server_default="open", nullable=False
+        ),
         sa.Column("author_id", sa.Integer(), nullable=True),
         sa.Column("anonymous_token", sa.String(length=64), nullable=True),
         sa.Column("vote_count", sa.Integer(), server_default="0", nullable=False),
@@ -119,9 +123,7 @@ def upgrade() -> None:
     )
     op.create_index("ix_posts_anonymous_token", "posts", ["anonymous_token"])
     op.create_index("ix_posts_author_id", "posts", ["author_id"])
-    op.create_index(
-        "ix_posts_board_keyset", "posts", ["board_id", "created_at", "id"]
-    )
+    op.create_index("ix_posts_board_keyset", "posts", ["board_id", "created_at", "id"])
     op.create_index("ix_posts_status", "posts", ["status"])
 
     op.create_table(

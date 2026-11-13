@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -11,6 +11,8 @@ from app.core.errors import AppException
 from app.core.pagination import decode_cursor, encode_cursor
 from app.models import (
     ChangelogAttachment as ChangelogAttachmentRow,
+)
+from app.models import (
     ChangelogEntry,
     User,
 )
@@ -19,6 +21,8 @@ from app.repositories.uploads import UploadRepository
 from app.schemas.attachment import AttachmentInput
 from app.schemas.changelog import (
     ChangelogAttachment as ChangelogAttachmentSchema,
+)
+from app.schemas.changelog import (
     ChangelogCreateRequest,
     ChangelogDetail,
     ChangelogSummary,
@@ -237,7 +241,7 @@ class ChangelogService:
         if entry is None:
             raise AppException(404, code="CHANGELOG_NOT_FOUND", detail="更新日志不存在")
         entry.is_published = True
-        entry.published_at = datetime.now(timezone.utc)
+        entry.published_at = datetime.now(UTC)
         await self.session.commit()
         return await self.get(changelog_id, viewer_is_admin=True)
 

@@ -28,7 +28,8 @@ docs/       实施方案、API、SSO、运维文档
 - Python **3.12**（`>=3.12,<3.13`），依赖与虚拟环境用 **uv** 管理。
 - Node **24**，包管理器 **pnpm 11**，锁文件为 `frontend/pnpm-lock.yaml`。
 - 前端格式化和静态检查统一用 **OXC**：`oxfmt` + `oxlint`，不要引入 ESLint / Prettier。
-- 后端格式遵循 `black`（line-length 88）；测试用 pytest（async mode）。
+- 后端检查与格式化统一用 **ruff**（`ruff check` + `ruff format`，line-length 88），
+  配置在同目录 `pyproject.toml` 的 `[tool.ruff]`；测试用 pytest（async mode）。
 - 配置只来自环境变量与仓库根 `deploy/.env`，**不存在 `backend/.env`**。
 
 ## 3. 常用命令
@@ -70,7 +71,10 @@ pnpm dev          # http://127.0.0.1:5173
 
 ```bash
 # 后端（不依赖 Postgres / RustFS / 本地服务）
-cd backend && uv run pytest -q
+cd backend
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest -q
 
 # 前端
 cd frontend
@@ -241,7 +245,7 @@ uv run alembic check
 
 | 改动 | 必跑 |
 |---|---|
-| 后端逻辑 / API | `uv run pytest -q` |
+| 后端逻辑 / API | `uv run ruff check .` + `uv run ruff format --check .` + `uv run pytest -q` |
 | 后端模型 / 迁移 | 上述 + `uv run alembic upgrade head` + `uv run alembic check` |
 | 前端 TS / Vue / 样式 | `pnpm test` + `pnpm lint` + `pnpm format:check` + `pnpm build` |
 | 接口契约 | 后端测试 + 更新 `docs/api.md` 与 `frontend/src/api/types.ts` |
@@ -280,7 +284,7 @@ uv run alembic check
 - `docs/ops.md`：部署后的运维（备份恢复、密钥轮换、清理、回滚）。
 - `docs/sso.md`：SSO 对接与密钥轮换。
 - `docs/实施方案.md`：早期设计稿，部分工具 / 目录设想未落地（例如其中的
-  pre-commit、ruff、eslint/prettier、`features/` 分层）。**以代码、`pyproject.toml`、
+  pre-commit、mypy、eslint/prettier、`features/` 分层）。**以代码、`pyproject.toml`、
   `package.json` 和实际脚本为准**，不要把设计稿当成现状。
 - 提交信息沿用现有风格：`feat:` / `fix:` / `chore:` / `ci:` / `style:` + 简短中文描述。
 - 不提交 `deploy/.env`、数据库文件、`.dev-storage/`、`node_modules/`、`dist/`。

@@ -11,7 +11,7 @@ presign 会先写 ``uploads`` 记录，真正上传的 object key 只有在反�
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Text, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -75,9 +75,7 @@ class UploadCleanupService:
         )
         grace_hours = max(1, min(grace_hours, 24 * 30))
         limit = max(1, min(limit, 1000))
-        cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(
-            hours=grace_hours
-        )
+        cutoff = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=grace_hours)
 
         scanned = 0
         referenced_count = 0

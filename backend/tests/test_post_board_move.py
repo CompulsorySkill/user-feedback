@@ -65,7 +65,7 @@ async def test_author_can_move_post_to_another_board(
     assert body["board_slug"] == "bugs"
     assert body["board"]["slug"] == "bugs"
     # 详情与看板列表都要按新看板读回，不能只在响应体里改字段。
-    assert (await client.get(f"/api/v1/boards/bugs/posts")).json()["items"][0][
+    assert (await client.get("/api/v1/boards/bugs/posts")).json()["items"][0][
         "board_slug"
     ] == "bugs"
     assert (await client.get("/api/v1/boards/product/posts")).json()["items"] == []

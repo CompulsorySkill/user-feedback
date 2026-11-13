@@ -7,11 +7,11 @@ import time
 import jwt
 import pytest
 from fastapi import Response
+from httpx import AsyncClient
 from pydantic import ValidationError
 
 from app.core.config import Settings, settings
 from app.core.security import set_session_cookies
-from httpx import AsyncClient
 
 SECRET = "production-rehearsal-secret-0123456789abcdef"
 SESSION_SECRET = "production-rehearsal-session-0123456789abcdef"
@@ -56,7 +56,9 @@ def test_base_path_is_normalized_and_validated() -> None:
         == "feedback"
     )
     assert (
-        make_settings(base_path="a/b", public_origin="https://h.example/a/b").base_prefix
+        make_settings(
+            base_path="a/b", public_origin="https://h.example/a/b"
+        ).base_prefix
         == "/a/b"
     )
     with pytest.raises(ValidationError):
@@ -99,7 +101,9 @@ def test_production_config_rejects_incomplete_settings(overrides: dict) -> None:
         make_settings(**overrides)
 
 
-def test_secure_cookies_in_production(monkeypatch: pytest.MonkeyPatch, prod_env) -> None:
+def test_secure_cookies_in_production(
+    monkeypatch: pytest.MonkeyPatch, prod_env
+) -> None:
     monkeypatch.setattr(settings, "environment", "production")
     response = Response()
     set_session_cookies(response, access_token="access", refresh_token="refresh")

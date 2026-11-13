@@ -18,8 +18,8 @@ from app.api.deps import (
     resolve_write_identity,
 )
 from app.core.identity import AuthenticatedUser
-from app.schemas.common import Page
 from app.schemas.comment import CommentCreateRequest, CommentItem, CommentList
+from app.schemas.common import Page
 from app.schemas.post import (
     AuthorFacet,
     PostDetail,

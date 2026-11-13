@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import settings
 from app.core.errors import AppException
 from app.core.identity import AuthenticatedUser, Identity
@@ -12,7 +14,6 @@ from app.schemas.upload import (
     UploadPresignRequest,
     UploadPresignResponse,
 )
-from sqlalchemy.ext.asyncio import AsyncSession
 
 
 class UploadService:

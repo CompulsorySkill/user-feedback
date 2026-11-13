@@ -12,6 +12,7 @@ Create Date: 2026-10-27 10:00:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0010_post_timeline_tasks"
@@ -92,7 +93,8 @@ def upgrade() -> None:
         sa.UniqueConstraint("post_id", name=op.f("uq_post_tasks_post_id")),
     )
 
-    op.execute(sa.text("""
+    op.execute(
+        sa.text("""
             INSERT INTO post_timeline_events
                 (post_id, event_type, from_status, to_status, actor_id,
                  actor_name, created_at)
@@ -102,7 +104,8 @@ def upgrade() -> None:
                    p.created_at
             FROM posts p
             LEFT JOIN users u ON u.id = p.author_id
-            """))
+            """)
+    )
 
 
 def downgrade() -> None:

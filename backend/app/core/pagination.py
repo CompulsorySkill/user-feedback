@@ -7,7 +7,7 @@ import binascii
 import json
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.core.errors import AppException
 
@@ -28,7 +28,7 @@ def _to_naive_utc(value: datetime) -> datetime:
     """数据库会话按 UTC 处理；SQLite 存储 naive UTC，Postgres 绑定同样语义。"""
     if value.tzinfo is None:
         return value
-    return value.astimezone(timezone.utc).replace(tzinfo=None)
+    return value.astimezone(UTC).replace(tzinfo=None)
 
 
 def _encode(payload: dict) -> str:

@@ -11,8 +11,8 @@ from app.api.deps import IdentityDep, SessionDep
 from app.core.config import settings
 from app.core.errors import AppException
 from app.core.identity import (
-    AuthenticatedUser,
     AnonymousIdentity,
+    AuthenticatedUser,
     get_anonymous_identity,
 )
 from app.core.rate_limit import enforce_rate_limit

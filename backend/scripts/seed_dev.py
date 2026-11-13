@@ -16,7 +16,7 @@ import argparse
 import asyncio
 import shutil
 import subprocess
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -45,7 +45,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 STORAGE_DIR = BACKEND_DIR / ".dev-storage"
 UPLOADS_DIR = STORAGE_DIR / "uploads"
 
-NOW = datetime.now(timezone.utc).replace(tzinfo=None)
+NOW = datetime.now(UTC).replace(tzinfo=None)
 
 BUILTIN_TAGS = ("体验", "性能", "A模块", "B模块", "C模块")
 POST_TAGS = {

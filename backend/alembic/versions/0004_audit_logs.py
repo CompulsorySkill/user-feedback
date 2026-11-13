@@ -10,6 +10,7 @@ Create Date: 2026-10-25 00:45:00.000000
 from collections.abc import Sequence
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision: str = "0004_audit_logs"
