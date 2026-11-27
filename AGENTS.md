@@ -287,6 +287,21 @@ uv run alembic check
   pre-commit、mypy、eslint/prettier、`features/` 分层）。**以代码、`pyproject.toml`、
   `package.json` 和实际脚本为准**，不要把设计稿当成现状。
 - 提交信息沿用现有风格：`feat:` / `fix:` / `chore:` / `ci:` / `style:` + 简短中文描述。
-- 不提交 `deploy/.env`、数据库文件、`.dev-storage/`、`node_modules/`、`dist/`。
+- 不提交 `deploy/.env`、数据库文件、`.dev-storage/`、`.scratch/`、`node_modules/`、`dist/`。
 - 未获明确要求时不要 commit、push 或创建 tag；完成改动后报告改了哪些文件、
   执行了哪些验证、还有哪些未验证项。
+
+## Agent skills
+
+### Issue tracker
+
+问题与 spec 以本地 markdown 存放在 `.scratch/<feature>/`，不入库、不公开。见
+`docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+沿用默认五个分诊状态，写作 issue 文件顶部的 `Status:` 行。见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+单 context：根 `GLOSSARY.md` + `docs/adr/`。见 `docs/agents/domain.md`。
