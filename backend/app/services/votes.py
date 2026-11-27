@@ -15,7 +15,7 @@ from app.models import Board, Post
 from app.repositories.posts import PostRepository
 from app.repositories.votes import VoteRepository
 from app.schemas.vote import VoteResponse
-from app.services.board_access import ensure_board_allows
+from app.services.board_access import ensure_board_allows, ensure_post_viewable
 
 
 class VoteService:
@@ -39,11 +39,13 @@ class VoteService:
         if row is None:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
         post, board, _author = row
+        # 看不见的看板下的反馈当作不存在（先于「已关闭」判断，避免泄露状态）。
+        ensure_post_viewable(board, identity)
 
         if post.status == "closed":
             raise AppException(403, code="POST_CLOSED", detail="反馈已关闭，不能投票")
 
-        ensure_board_allows(board, "vote", identity)
+        ensure_board_allows(board, "act", identity)
 
         user_id: int | None = None
         anonymous_token: str | None = None

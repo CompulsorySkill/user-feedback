@@ -1,4 +1,4 @@
-"""看板权限：每能力一个最低角色阈值，管理员恒可。"""
+"""看板权限：只有「可查看」与「参与」两个阈值，管理员恒可，不可查看即不可参与。"""
 
 from __future__ import annotations
 
@@ -12,10 +12,14 @@ from httpx import AsyncClient
 
 from app.core.config import settings
 from app.models.board import BOARD_CAPABILITIES, BOARD_ROLES, Board
-from app.services.board_access import board_allows, identity_role, role_allows
+from app.services.board_access import (
+    board_allows,
+    board_capabilities,
+    identity_role,
+    role_allows,
+)
 from tests.conftest import TEST_SSO_SECRET, insert_board, insert_post
 
-SSO_SECRET = TEST_SSO_SECRET
 ADMIN_EMAIL = "admin@example.com"
 BASE = datetime(2026, 3, 1, 12, 0, 0)
 
@@ -32,13 +36,14 @@ def dev_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "environment", "development")
     monkeypatch.setattr(settings, "admin_emails", ADMIN_EMAIL)
     monkeypatch.setattr(settings, "sso_return_to_default", "/")
+    monkeypatch.setattr(settings, "rate_limit_enabled", False)
 
 
 def sso_token(email: str, *, name: str | None = None) -> str:
     payload = {"email": email, "exp": int(time.time()) + 300}
     if name:
         payload["name"] = name
-    return jwt.encode(payload, SSO_SECRET, algorithm="HS256")
+    return jwt.encode(payload, TEST_SSO_SECRET, algorithm="HS256")
 
 
 async def login(client: AsyncClient, email: str, *, name: str | None = None) -> None:
@@ -52,17 +57,16 @@ async def login(client: AsyncClient, email: str, *, name: str | None = None) -> 
 
 def board_with(permissions: dict[str, str]) -> Board:
     board = Board(slug="product", name="功能建议")
-    board.permissions = {
-        "post": "anonymous",
-        "vote": "anonymous",
-        "comment": "anonymous",
-        **permissions,
-    }
+    board.permissions = {"view": "anonymous", "act": "anonymous", **permissions}
     return board
 
 
+def test_only_two_capabilities_exist() -> None:
+    assert BOARD_CAPABILITIES == ("view", "act")
+
+
 # --------------------------------------------------------------------------- #
-# 阶梯是结构性的：匿名能做 ⇒ 登录用户能做 ⇒ 管理员能做
+# 阈值阶梯是结构性的：匿名能做 ⇒ 登录用户能做 ⇒ 管理员能做
 # --------------------------------------------------------------------------- #
 
 
@@ -82,16 +86,27 @@ def test_role_ladder_is_monotone_for_every_combination() -> None:
 def test_unrecognized_visitor_counts_as_anonymous() -> None:
     """没 cookie 的访客写操作会先拿到匿名身份，所以先按 anonymous 计。"""
     board = board_with({})
+    assert identity_role(None) == "anonymous"
     for capability in BOARD_CAPABILITIES:
-        assert role_allows(board, capability, None) is False
-        assert identity_role(None) == "anonymous"
         assert board_allows(board, capability, None) is True
 
 
-def test_missing_key_falls_back_to_anonymous() -> None:
+def test_missing_keys_fall_back_to_anonymous() -> None:
     board = Board(slug="product", name="功能建议")
-    board.permissions = {"post": "user"}
-    assert role_allows(board, "vote", "anonymous") is True
+    board.permissions = {}
+    assert role_allows(board, "view", "anonymous") is True
+    assert role_allows(board, "act", "anonymous") is True
+
+
+def test_act_never_outruns_view_even_with_inconsistent_data() -> None:
+    """库里写了「看不见却允许参与」时，判定仍然先卡查看。"""
+    board = board_with({"view": "admin", "act": "anonymous"})
+
+    for role in ("anonymous", "user"):
+        assert board_allows(board, "act", _fake_identity(role)) is False
+        assert board_capabilities(board, role) == {"view": False, "act": False}
+
+    assert board_capabilities(board, "admin") == {"view": True, "act": True}
 
 
 # --------------------------------------------------------------------------- #
@@ -99,116 +114,78 @@ def test_missing_key_falls_back_to_anonymous() -> None:
 # --------------------------------------------------------------------------- #
 
 
-async def test_board_response_exposes_capability_bits(
+async def test_board_response_exposes_two_capability_bits(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    insert_board(sqlite_conn, permissions={"post": "user", "comment": "admin"})
+    insert_board(sqlite_conn, permissions={"view": "anonymous", "act": "user"})
 
-    anonymous = await client.get("/api/v1/boards/product")
+    body = (await client.get("/api/v1/boards/product")).json()
 
-    assert anonymous.status_code == 200, anonymous.text
-    body = anonymous.json()
-    assert body["permissions"] == {
-        "post": "user",
-        "vote": "anonymous",
-        "comment": "admin",
-    }
-    assert body["can_post"] is False
-    assert body["can_vote"] is True
-    assert body["can_comment"] is False
+    assert body["permissions"] == {"view": "anonymous", "act": "user"}
+    assert body["can_view"] is True
+    assert body["can_act"] is False
+    # 三个旧能力位已合并，不再单独返回
+    assert "can_post" not in body
+    assert "can_vote" not in body
+    assert "can_comment" not in body
 
     await login(client, "alice@example.com", name="Alice")
     as_user = (await client.get("/api/v1/boards/product")).json()
-    assert as_user["can_post"] is True
-    assert as_user["can_comment"] is False
+    assert as_user["can_view"] is True
+    assert as_user["can_act"] is True
 
     await login(client, ADMIN_EMAIL, name="管理员")
     as_admin = (await client.get("/api/v1/boards/product")).json()
-    assert as_admin["can_post"] is True
-    assert as_admin["can_vote"] is True
-    assert as_admin["can_comment"] is True
+    assert as_admin["can_view"] is True
+    assert as_admin["can_act"] is True
 
 
-async def test_user_threshold_blocks_anonymous_posting(
+async def test_user_threshold_blocks_anonymous_on_all_actions(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    insert_board(sqlite_conn, permissions={"post": "user"})
+    board_id = insert_board(sqlite_conn, permissions={"act": "user"})
+    post_id = insert_post(
+        sqlite_conn, board_id=board_id, title="仅登录", created_at=BASE
+    )
 
-    blocked = await client.post(
+    posting = await client.post(
         "/api/v1/boards/product/posts", json={"title": "匿名", "content": doc()}
     )
-    assert blocked.status_code == 403
-    assert blocked.json()["code"] == "ANONYMOUS_POSTING_DISABLED"
+    assert posting.status_code == 403
+    assert posting.json()["code"] == "ANONYMOUS_ACTION_DISABLED"
 
-    await login(client, "alice@example.com", name="Alice")
-    allowed = await client.post(
-        "/api/v1/boards/product/posts", json={"title": "登录", "content": doc()}
-    )
-    assert allowed.status_code == 201, allowed.text
+    voting = await client.post(f"/api/v1/posts/{post_id}/vote")
+    assert voting.status_code == 403
+    assert voting.json()["code"] == "ANONYMOUS_ACTION_DISABLED"
 
-
-async def test_admin_threshold_blocks_logged_in_user(
-    client: AsyncClient, sqlite_conn
-) -> None:
-    insert_board(sqlite_conn, permissions={"post": "admin"})
-
-    await login(client, "alice@example.com", name="Alice")
-    blocked = await client.post(
-        "/api/v1/boards/product/posts", json={"title": "普通用户", "content": doc()}
-    )
-    assert blocked.status_code == 403
-    assert blocked.json()["code"] == "USER_POSTING_DISABLED"
-
-    await login(client, ADMIN_EMAIL, name="管理员")
-    allowed = await client.post(
-        "/api/v1/boards/product/posts", json={"title": "管理员", "content": doc()}
-    )
-    assert allowed.status_code == 201, allowed.text
-
-
-async def test_user_threshold_blocks_anonymous_vote_and_comment(
-    client: AsyncClient, sqlite_conn
-) -> None:
-    board_id = insert_board(
-        sqlite_conn, permissions={"vote": "user", "comment": "user"}
-    )
-    post_id = insert_post(
-        sqlite_conn,
-        board_id=board_id,
-        title="仅登录",
-        created_at=BASE,
-    )
-
-    vote = await client.post(f"/api/v1/posts/{post_id}/vote")
-    assert vote.status_code == 403
-    assert vote.json()["code"] == "ANONYMOUS_VOTING_DISABLED"
-
-    comment = await client.post(
+    commenting = await client.post(
         f"/api/v1/posts/{post_id}/comments", json={"content": doc("评论")}
     )
-    assert comment.status_code == 403
-    assert comment.json()["code"] == "ANONYMOUS_COMMENTING_DISABLED"
+    assert commenting.status_code == 403
+    assert commenting.json()["code"] == "ANONYMOUS_ACTION_DISABLED"
 
     detail = (await client.get(f"/api/v1/posts/{post_id}")).json()
-    assert detail["can_vote"] is False
-    assert detail["can_comment"] is False
+    assert detail["can_act"] is False
 
     await login(client, "alice@example.com", name="Alice")
-    detail = (await client.get(f"/api/v1/posts/{post_id}")).json()
-    assert detail["can_vote"] is True
-    assert detail["can_comment"] is True
+    assert (
+        await client.post(
+            "/api/v1/boards/product/posts", json={"title": "登录", "content": doc()}
+        )
+    ).status_code == 201
     assert (await client.post(f"/api/v1/posts/{post_id}/vote")).status_code == 200
     assert (
         await client.post(
             f"/api/v1/posts/{post_id}/comments", json={"content": doc("评论")}
         )
     ).status_code == 201
+    assert (await client.get(f"/api/v1/posts/{post_id}")).json()["can_act"] is True
 
 
-async def test_admin_threshold_blocks_logged_in_user_vote(
+async def test_admin_threshold_blocks_logged_in_user(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    board_id = insert_board(sqlite_conn, permissions={"vote": "admin"})
+    board_id = insert_board(sqlite_conn, permissions={"act": "admin"})
     post_id = insert_post(
         sqlite_conn, board_id=board_id, title="仅管理员", created_at=BASE
     )
@@ -216,7 +193,7 @@ async def test_admin_threshold_blocks_logged_in_user_vote(
     await login(client, "alice@example.com", name="Alice")
     blocked = await client.post(f"/api/v1/posts/{post_id}/vote")
     assert blocked.status_code == 403
-    assert blocked.json()["code"] == "USER_VOTING_DISABLED"
+    assert blocked.json()["code"] == "USER_ACTION_DISABLED"
 
     await login(client, ADMIN_EMAIL, name="管理员")
     assert (await client.post(f"/api/v1/posts/{post_id}/vote")).status_code == 200
@@ -225,19 +202,15 @@ async def test_admin_threshold_blocks_logged_in_user_vote(
 async def test_admin_board_update_merges_permissions(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    board_id = insert_board(sqlite_conn, permissions={"post": "user"})
+    board_id = insert_board(sqlite_conn, permissions={"act": "anonymous"})
     await login(client, ADMIN_EMAIL, name="管理员")
 
     response = await client.patch(
-        f"/api/v1/admin/boards/{board_id}", json={"permissions": {"comment": "admin"}}
+        f"/api/v1/admin/boards/{board_id}", json={"permissions": {"act": "user"}}
     )
 
     assert response.status_code == 200, response.text
-    assert response.json()["permissions"] == {
-        "post": "user",
-        "vote": "anonymous",
-        "comment": "admin",
-    }
+    assert response.json()["permissions"] == {"view": "anonymous", "act": "user"}
 
 
 async def test_admin_board_update_rejects_unknown_role(
@@ -247,7 +220,58 @@ async def test_admin_board_update_rejects_unknown_role(
     await login(client, ADMIN_EMAIL, name="管理员")
 
     response = await client.patch(
-        f"/api/v1/admin/boards/{board_id}", json={"permissions": {"post": "guest"}}
+        f"/api/v1/admin/boards/{board_id}", json={"permissions": {"act": "guest"}}
     )
 
     assert response.status_code == 422, response.text
+
+
+async def test_create_board_rejects_act_looser_than_view(
+    client: AsyncClient,
+) -> None:
+    await login(client, ADMIN_EMAIL, name="管理员")
+
+    response = await client.post(
+        "/api/v1/admin/boards",
+        json={
+            "slug": "secret",
+            "name": "秘密看板",
+            "permissions": {"view": "user", "act": "anonymous"},
+        },
+    )
+
+    assert response.status_code == 422, response.text
+
+
+async def test_patch_rejects_merged_combination_looser_than_view(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    """单键 PATCH 合并后非法也要挡住，且不能改动看板。"""
+    board_id = insert_board(sqlite_conn, permissions={"view": "anonymous"})
+    await login(client, ADMIN_EMAIL, name="管理员")
+
+    response = await client.patch(
+        f"/api/v1/admin/boards/{board_id}",
+        json={"permissions": {"view": "admin"}},
+    )
+
+    assert response.status_code == 422, response.text
+    assert response.json()["code"] == "BOARD_PERMISSIONS_INVALID"
+    assert (await client.get("/api/v1/boards/product")).json()["permissions"] == {
+        "view": "anonymous",
+        "act": "anonymous",
+    }
+
+
+def _fake_identity(role: str):
+    """构造一个只用于判定函数的身份替身。"""
+    from app.core.identity import AuthenticatedUser
+    from app.models import User
+
+    if role == "anonymous":
+        return None
+    user = User(
+        email=f"{role}@example.com", role="admin" if role == "admin" else "user"
+    )
+    user.id = 1
+    return AuthenticatedUser(user=user)

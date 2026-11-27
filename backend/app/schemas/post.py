@@ -88,8 +88,7 @@ class PostDetail(PostSummary):
     can_edit: bool = False
     can_close: bool = False
     # 看板层面的许可（与反馈是否 closed 无关，前端仍需自己判断 closed）。
-    can_vote: bool = False
-    can_comment: bool = False
+    can_act: bool = False
     timeline: list[PostTimelineEvent] = Field(default_factory=list)
     task: PostTaskInfo | None = None
     can_accept_task: bool = False

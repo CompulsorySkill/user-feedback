@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Board, Comment, Post, PostTag, Vote
+from app.repositories.visibility import board_view_condition
 
 
 class BoardRepository:
@@ -20,9 +21,15 @@ class BoardRepository:
             .order_by(Board.created_at.asc(), Board.id.asc())
         )
 
-    async def list_with_counts(self) -> list[tuple[Board, int]]:
-        """全部看板 + 已发布内容量。没有「非公开看板」概念，所有看板可读。"""
-        rows = await self.session.execute(self._with_counts())
+    async def list_with_counts(
+        self, role: str | None = None
+    ) -> list[tuple[Board, int]]:
+        """可查看的看板 + 其反馈数；管理员不过滤。"""
+        stmt = self._with_counts()
+        condition = board_view_condition(role)
+        if condition is not None:
+            stmt = stmt.where(condition)
+        rows = await self.session.execute(stmt)
         return [(board, count) for board, count in rows.all()]
 
     async def get_by_slug(self, slug: str) -> Board | None:

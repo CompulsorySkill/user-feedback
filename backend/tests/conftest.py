@@ -151,7 +151,7 @@ def insert_board(
     permissions: dict[str, str] | None = None,
 ) -> int:
     """插入一个看板。`permissions` 只传要改的能力，其余默认 anonymous。"""
-    values = {"post": "anonymous", "vote": "anonymous", "comment": "anonymous"}
+    values = {"view": "anonymous", "act": "anonymous"}
     values.update(permissions or {})
     cursor = conn.execute(
         "INSERT INTO boards (slug, name, description, permissions) VALUES (?, ?, ?, ?)",

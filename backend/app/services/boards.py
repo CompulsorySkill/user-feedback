@@ -17,8 +17,10 @@ from app.schemas.board import (
 )
 from app.services.board_access import (
     board_capabilities,
+    ensure_board_viewable,
     identity_role,
     required_role,
+    validate_permissions,
 )
 
 
@@ -35,9 +37,8 @@ def _summary(board: Board, post_count: int, role: str | None) -> BoardSummary:
                 for capability in BOARD_CAPABILITIES
             }  # type: ignore[arg-type]
         ),
-        can_post=capabilities["post"],
-        can_vote=capabilities["vote"],
-        can_comment=capabilities["comment"],
+        can_view=capabilities["view"],
+        can_act=capabilities["act"],
         post_count=post_count,
         created_at=board.created_at,
     )
@@ -49,14 +50,15 @@ class BoardService:
         self.boards = boards
 
     async def list(self, identity: Identity) -> list[BoardSummary]:
-        rows = await self.boards.list_with_counts()
         role = identity_role(identity)
+        rows = await self.boards.list_with_counts(role)
         return [_summary(board, post_count, role) for board, post_count in rows]
 
     async def get_by_slug(self, slug: str, identity: Identity) -> BoardSummary:
         board = await self.boards.get_by_slug(slug)
         if board is None:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
+        ensure_board_viewable(board, identity)
 
         post_count = await self.boards.count_posts(board.id)
         return _summary(board, post_count, identity_role(identity))
@@ -98,6 +100,8 @@ class BoardService:
             # 合并而不是替换：只改传入的能力，其余保持原阈值。
             merged = dict(board.permissions or DEFAULT_BOARD_PERMISSIONS)
             merged.update(payload.permissions.model_dump(exclude_none=True))
+            # 单键 PATCH 可能凑出非法组合（只看得到却允许参与），合并后再校验。
+            validate_permissions(merged)
             board.permissions = merged
 
         await self.session.commit()

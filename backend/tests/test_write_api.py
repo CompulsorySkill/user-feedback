@@ -365,7 +365,7 @@ async def test_create_post_accepts_post_reference(
 async def test_create_post_rejects_when_anonymous_posting_disabled(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    insert_board(sqlite_conn, permissions={"post": "user"})
+    insert_board(sqlite_conn, permissions={"act": "user"})
 
     response = await client.post(
         "/api/v1/boards/product/posts",
@@ -373,7 +373,7 @@ async def test_create_post_rejects_when_anonymous_posting_disabled(
     )
 
     assert response.status_code == 403
-    assert response.json()["code"] == "ANONYMOUS_POSTING_DISABLED"
+    assert response.json()["code"] == "ANONYMOUS_ACTION_DISABLED"
 
 
 async def test_create_post_unknown_board_returns_404(client: AsyncClient) -> None:
@@ -437,13 +437,13 @@ async def test_vote_closed_post_rejected(client: AsyncClient, sqlite_conn) -> No
 
 
 async def test_vote_disabled_board_rejected(client: AsyncClient, sqlite_conn) -> None:
-    board_id = insert_board(sqlite_conn, permissions={"vote": "user"})
+    board_id = insert_board(sqlite_conn, permissions={"act": "user"})
     post_id = await _post_id(sqlite_conn, board_id=board_id)
 
     response = await client.post(f"/api/v1/posts/{post_id}/vote")
 
     assert response.status_code == 403
-    assert response.json()["code"] == "ANONYMOUS_VOTING_DISABLED"
+    assert response.json()["code"] == "ANONYMOUS_ACTION_DISABLED"
 
 
 async def test_vote_unknown_post_returns_404(client: AsyncClient) -> None:

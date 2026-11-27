@@ -9,6 +9,7 @@ from app.core.identity import AuthenticatedUser, Identity
 from app.models import Tag, User
 from app.repositories.tags import TagRepository
 from app.schemas.tag import TagCreateRequest, TagRef, TagSummary
+from app.services.board_access import identity_role
 
 MAX_TAGS_PER_POST = 5
 
@@ -82,18 +83,24 @@ class TagService:
         self.tags = tags
 
     async def list_public(
-        self, *, include_custom: bool = False, board_slug: str | None = None
+        self,
+        *,
+        identity: Identity = None,
+        include_custom: bool = False,
+        board_slug: str | None = None,
     ) -> list[TagSummary]:
-        """公开标签；传入看板 slug 时计数只统计该看板的反馈。"""
+        """公开标签；计数只统计当前身份看得见的看板（传入 slug 时再限定该看板）。"""
+        role = identity_role(identity)
         rows = (
-            await self.tags.list_all(board_slug=board_slug)
+            await self.tags.list_all(board_slug=board_slug, role=role)
             if include_custom
-            else await self.tags.list_builtin(board_slug=board_slug)
+            else await self.tags.list_builtin(board_slug=board_slug, role=role)
         )
         return [_summary(tag, count) for tag, count in rows]
 
     async def list_admin(self) -> list[TagSummary]:
-        rows = await self.tags.list_all()
+        # 管理员看全部：list_all 的 role=None 语义是「不过滤」，这里显式给 admin。
+        rows = await self.tags.list_all(role="admin")
         return [_summary(tag, count) for tag, count in rows]
 
     async def create_builtin(

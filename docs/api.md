@@ -28,11 +28,9 @@
 
 | 操作 | 未识别 | 匿名 | 用户 | 管理员 | 系统管理员 |
 |---|---|---|---|---|---|
-| 浏览看板 / 反馈 / 已发布日志 | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 浏览看板 / 反馈 / 已发布日志 | 看板 `permissions.view` | 看板 `permissions.view` | 看板 `permissions.view` | ✅ | ✅ |
 | 浏览草稿日志 | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 发帖 | 看板 `permissions.post` | 看板 `permissions.post` | 看板 `permissions.post` | ✅ | ✅ |
-| 投票 / 取消 | 看板 `permissions.vote` | 看板 `permissions.vote` | 看板 `permissions.vote` | ✅ | ✅ |
-| 评论 | 看板 `permissions.comment` | 看板 `permissions.comment` | 看板 `permissions.comment` | ✅ | ✅ |
+| 发帖 / 投票 / 评论（可参与） | 看板 `permissions.act` | 看板 `permissions.act` | 看板 `permissions.act` | ✅ | ✅ |
 | 编辑自己的反馈 / 标签 | ❌ | 非 closed 时 ✅（凭匿名 cookie 证明归属，不能迁看板） | 非 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
 | 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） | 任意流转（含重开） |
 | 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
@@ -48,22 +46,32 @@
 
 ### 看板权限
 
-每个看板给三个能力（`post` / `vote` / `comment`）各配一个**最低角色阈值**，
-取值 `anonymous < user < admin`。角色是单调阶梯，所以：
+每个看板只有**两个**阈值，都存在 `boards.permissions` 单列 JSON 里，取值
+`anonymous < user < admin`：
+
+| 键 | 含义 | 约束 |
+|---|---|---|
+| `view` | 可查看 | 看板能否出现在列表、详情、聚合流、搜索、作者候选、标签计数、首页；其反馈能否被读取 |
+| `act` | 参与 | 发布反馈、投票 / 取消、评论 |
 
 - 阈值 `anonymous`：谁都能（未识别访客也算，写操作会先签到匿名身份）；
 - 阈值 `user`：仅登录用户，匿名被拒；
 - 阈值 `admin`：仅管理员；
-- **管理员恒可**：`admin` 就是阶梯顶端，没有任何阈值能把管理员挡在外面；
+- **管理员恒可**：`admin` 是阶梯顶端，两个键都挡不住管理员；
 - 「匿名能做 ⇒ 普通用户也能做」是这条序的结构性结果，不是需要校验的约束。
 
-被拒时的错误码：`ANONYMOUS_POSTING_DISABLED` / `ANONYMOUS_VOTING_DISABLED` /
-`ANONYMOUS_COMMENTING_DISABLED`，以及登录用户对应的 `USER_POSTING_DISABLED` /
-`USER_VOTING_DISABLED` / `USER_COMMENTING_DISABLED`。
+**不可查看 ⇒ 不可参与**：判定是 `can_act = role ≥ act ∧ can_view`，
+所以即使库里出现 `view: admin` + `act: anonymous` 这种脏组合，匿名也拿不到参与权。
+写入侧另有一道校验：`level(act) ≥ level(view)`，请求体或 PATCH 合并结果不满足时返回
+`422 BOARD_PERMISSIONS_INVALID`。
 
-**看板没有「非公开」概念**：所有看板都对所有人可见，聚合列表 / 搜索 / 作者候选 /
-标签计数都不再按可见性过滤。这些阈值只约束**新增**动作，不影响编辑已有内容
-（编辑权见 §3 编辑反馈）。
+**看不见就是不存在**：低于 `view` 阈值的身份在**任何**读路径上都拿不到该看板及其反馈，
+统一返回 `404`（`BOARD_NOT_FOUND` / `POST_NOT_FOUND`），而不是 403——403 会暴露
+「这里有个你看不到的东西」。聚合列表、搜索、作者候选、标签计数、正文引用标题、
+首页统计与最近反馈都按同一条件过滤（SQL 侧 join，配 keyset 分页不出错）。
+
+参与被拒时的错误码：`ANONYMOUS_ACTION_DISABLED` / `USER_ACTION_DISABLED`，
+文案「该看板当前不允许你的身份参与」。这些阈值不影响编辑已有内容（编辑权见 §3 编辑反馈）。
 
 ## 3. Post 状态机
 
@@ -452,17 +460,18 @@ keyset 分页。响应：
 - 公开：未识别访客也返回 200，且**不**顺手签发匿名 cookie（纯读路径）。
 - 草稿（公告 / 更新日志）对**任何身份**都不返回，管理员也一样；要看草稿走各自列表页的 `include_drafts`。
 - 计数在数据库侧聚合（`COUNT` + `CASE`），不把整表读进内存。
-- 响应与调用者身份无关（不返回按身份算的看板能力位）；看板列表要看 `GET /v1/boards`。
+- 响应**按身份过滤**：不可查看看板的反馈不出现在 `recent_posts` 里，`counts` 也只统计可见看板
+  （否则总数会泄露隐藏看板的存在）。看板列表本身要看 `GET /v1/boards`。
 
 ## 12. 端点一览
 
 | 方法 | 路径 | 权限 |
 |---|---|---|
 | GET | `/health` | 公开 |
-| GET | `/v1/boards`、`/v1/boards/{slug}` | 公开；`permissions` 为阈值，`can_post` / `can_vote` / `can_comment` 按当前身份算 |
-| GET | `/v1/boards/{slug}/posts` | 公开 |
-| POST | `/v1/boards/{slug}/posts` | 看板 `permissions.post`；可带 `tags` / `contact`（联系方式仅作者与管理员可见） |
-| GET | `/v1/dashboard` | 公开；首页聚合，一次返回 `counts` / `recent_posts` / `announcements` / `changelogs` |
+| GET | `/v1/boards`、`/v1/boards/{slug}` | 公开；只返回可查看的看板（否则 404），`permissions` 为两个阈值，`can_view` / `can_act` 按当前身份算 |
+| GET | `/v1/boards/{slug}/posts` | 公开；不可查看的看板返回 404 |
+| POST | `/v1/boards/{slug}/posts` | 看板 `permissions.act`；可带 `tags` / `contact`（联系方式仅作者与管理员可见） |
+| GET | `/v1/dashboard` | 公开；首页聚合，一次返回 `counts` / `recent_posts` / `announcements` / `changelogs`，均按身份过滤不可查看看板 |
 | GET | `/v1/site` | 公开；`{name, storage_prefix}`，前缀等于 `/<BASE_PATH>/<S3_BUCKET>` |
 | GET | `/v1/admins` | 公开；`[{id, name}]`，编辑器 `@` 提及用，含数据库管理员与已注册的系统管理员，不含邮箱 |
 | GET | `/v1/tags` | 公开；内置标签（`include_custom=true` 含用户标签，`board=<slug>` 限定计数范围） |
@@ -474,18 +483,18 @@ keyset 分页。响应：
 | POST | `/v1/admin/uploads/cleanup` | 管理员；清理未引用上传对象 |
 | POST | `/v1/admin/tags` | 管理员；新增内置标签 |
 | DELETE | `/v1/admin/tags/{id}` | 管理员；删除标签并解除帖子关联 |
-| GET | `/v1/posts` | 公开；全部看板聚合，支持 `board=`、`status=`（可重复）、`author=`、`sort=`、`q=`、`tag=`（可重复） |
-| GET | `/v1/posts/authors` | 公开；作者候选（显示名 + 匿名昵称 + `post_count`），支持 `board=` |
+| GET | `/v1/posts` | 公开；全部可查看看板聚合，支持 `board=`、`status=`（可重复）、`author=`、`sort=`、`q=`、`tag=`（可重复） |
+| GET | `/v1/posts/authors` | 公开；作者候选（只统计可见看板）（显示名 + 匿名昵称 + `post_count`），支持 `board=` |
 | GET | `/v1/admin/boards` | 管理员；与公开接口返回同一集合 |
-| POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；`permissions` 只合并传入的能力；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
-| GET | `/v1/posts/{id}` | 公开（返回 `can_edit` / `can_close` / `can_vote` / `can_comment`、时间线、任务与当前用户可执行动作） |
+| POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；`permissions` 只合并传入的两个键，`act` 比 `view` 宽松时 422；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
+| GET | `/v1/posts/{id}` | 公开（返回 `can_edit` / `can_close` / `can_act`、时间线、任务与当前用户可执行动作；不可查看的看板返回 404） |
 | PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `contact` / `board_slug`（匿名作者不能迁看板） |
 | DELETE | `/v1/posts/{id}` | 管理员；级联删除评论、投票与标签关联 |
 | PATCH | `/v1/posts/{id}/status` | 作者（仅关闭）/ 管理员 |
 | POST | `/v1/posts/{id}/task/accept` | 正文中被提及的登录用户；置为进行中并记录任务 |
 | POST | `/v1/posts/{id}/task/complete` | 任务接受者；置为已完成 |
-| POST / DELETE | `/v1/posts/{id}/vote` | 看板 `permissions.vote` |
-| GET | `/v1/posts/{id}/comments` | 公开 |
+| POST / DELETE | `/v1/posts/{id}/vote` | 看板 `permissions.act` |
+| GET | `/v1/posts/{id}/comments` | 公开；不可查看的看板返回 404 |
 | POST | `/v1/posts/{id}/comments` | 匿名 / 登录；正文为 Tiptap JSON |
 | DELETE | `/v1/posts/{id}/comments/{comment_id}` | 管理员；连子回复一并删除并修正 `comment_count` |
 | POST | `/v1/uploads/presign` | 图片 / 视频：匿名 / 登录；更新日志附件：仅管理员 |

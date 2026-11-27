@@ -62,7 +62,7 @@ def test_upgrade_creates_all_tables(sqlite_conn: sqlite3.Connection) -> None:
     assert _tables(sqlite_conn) == EXPECTED_TABLES
 
     version = sqlite_conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version == ("0014_board_permissions",)
+    assert version == ("0015_board_permissions_two_keys",)
 
 
 def test_role_migration_resets_historical_admins(tmp_path) -> None:

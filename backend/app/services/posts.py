@@ -47,6 +47,8 @@ from app.schemas.post import (
 from app.services.board_access import (
     board_capabilities,
     ensure_board_allows,
+    ensure_board_viewable,
+    ensure_post_viewable,
     identity_role,
 )
 from app.services.mentions import MentionService
@@ -222,6 +224,7 @@ class PostService:
         *,
         limit: int,
         cursor_raw: str | None,
+        identity: Identity = None,
         status: list[str] | None = None,
         author: str | None = None,
         sort: str = "recent",
@@ -231,7 +234,9 @@ class PostService:
         board = await self.boards.get_by_slug(slug)
         if board is None:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
+        ensure_board_viewable(board, identity)
         tag_normalized = normalize_tag_filter(tags)
+        role = identity_role(identity)
 
         async def fetch(size: int, order: str, **kwargs):
             return await self.posts.list_by_board(
@@ -242,6 +247,7 @@ class PostService:
                 author=author,
                 query=query,
                 tag_normalized=tag_normalized,
+                role=role,
                 **kwargs,
             )
 
@@ -254,6 +260,7 @@ class PostService:
         *,
         limit: int,
         cursor_raw: str | None,
+        identity: Identity = None,
         status: list[str] | None = None,
         author: str | None = None,
         sort: str = "recent",
@@ -261,12 +268,14 @@ class PostService:
         board_slug: str | None = None,
         tags: list[str] | None = None,
     ) -> Page[PostSummary]:
-        """全部看板的反馈汇总，供根页面使用。"""
+        """全部可查看看板的反馈汇总。"""
         if board_slug:
             board = await self.boards.get_by_slug(board_slug)
             if board is None:
                 raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
+            ensure_board_viewable(board, identity)
         tag_normalized = normalize_tag_filter(tags)
+        role = identity_role(identity)
 
         async def fetch(size: int, order: str, **kwargs):
             return await self.posts.list_all(
@@ -277,6 +286,7 @@ class PostService:
                 query=query,
                 board_slug=board_slug,
                 tag_normalized=tag_normalized,
+                role=role,
                 **kwargs,
             )
 
@@ -284,13 +294,21 @@ class PostService:
             fetch, limit=limit, cursor_raw=cursor_raw, sort=sort
         )
 
-    async def list_authors(self, *, board_slug: str | None = None) -> list[AuthorFacet]:
-        rows = await self.posts.author_facets(board_slug=board_slug)
+    async def list_authors(
+        self, *, board_slug: str | None = None, identity: Identity = None
+    ) -> list[AuthorFacet]:
+        rows = await self.posts.author_facets(
+            board_slug=board_slug, role=identity_role(identity)
+        )
         return [AuthorFacet(name=name, post_count=count) for name, count in rows]
 
-    async def recent(self, *, limit: int = 8) -> list[PostSummary]:
+    async def recent(
+        self, *, limit: int = 8, identity: Identity = None
+    ) -> list[PostSummary]:
         """首页用：跨看板最新几条，不做分页也不接筛选。"""
-        rows = await self.posts.list_all(limit=limit, sort="recent")
+        rows = await self.posts.list_all(
+            limit=limit, sort="recent", role=identity_role(identity)
+        )
         tag_map = await self.tags.for_posts([post.id for post, *_ in rows])
         return [
             _summary(post, slug, name, author_name, tag_map.get(post.id, []))
@@ -303,6 +321,7 @@ class PostService:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
 
         post, board, author_name = row
+        ensure_post_viewable(board, viewer)
         viewer_id = viewer.user.id if isinstance(viewer, AuthenticatedUser) else None
         boards_caps = board_capabilities(board, identity_role(viewer))
         events = await self.timeline.list_events(post.id)
@@ -311,7 +330,7 @@ class PostService:
         tag_map = await self.tags.for_posts([post.id])
         previous, following = await self.posts.neighbors(post)
         ref_ids = referenced_post_ids(post.content)
-        ref_titles = await self.posts.titles_for_ids(ref_ids)
+        ref_titles = await self.posts.titles_for_ids(ref_ids, identity_role(viewer))
         return PostDetail(
             **_summary(
                 post,
@@ -328,8 +347,7 @@ class PostService:
             contact=_visible_contact(post, viewer),
             can_edit=_can_edit(post, viewer),
             can_close=_can_close(post, viewer),
-            can_vote=boards_caps["vote"],
-            can_comment=boards_caps["comment"],
+            can_act=boards_caps["act"],
             timeline=[
                 PostTimelineEvent(
                     id=event.id,
@@ -392,7 +410,7 @@ class PostService:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
 
         authenticated = isinstance(identity, AuthenticatedUser)
-        ensure_board_allows(board, "post", identity)
+        ensure_board_allows(board, "act", identity)
 
         await enforce_rate_limit(self.session, identity_key=identity.key, action="post")
         excerpt = await validate_rich_text(

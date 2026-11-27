@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import Cursor, TopCursor
 from app.models import Board, Comment, Post, PostTag, Tag, User, Vote
+from app.repositories.visibility import board_view_condition
 
 PostSort = Literal["recent", "top"]
 
@@ -41,8 +42,12 @@ class PostRepository:
         tag_normalized: Sequence[str] | None = None,
         cursor: Cursor | None = None,
         top_cursor: TopCursor | None = None,
+        role: str | None = None,
     ) -> list[PostRow]:
         stmt = self._base()
+        condition = board_view_condition(role)
+        if condition is not None:
+            stmt = stmt.where(condition)
         if board_id is not None:
             stmt = stmt.where(Post.board_id == board_id)
         if board_slug is not None:
@@ -111,9 +116,11 @@ class PostRepository:
         tag_normalized: Sequence[str] | None = None,
         cursor: Cursor | None = None,
         top_cursor: TopCursor | None = None,
+        role: str | None = None,
     ) -> list[PostRow]:
         return await self._list(
             board_id=board_id,
+            role=role,
             limit=limit,
             sort=sort,
             statuses=statuses,
@@ -136,10 +143,12 @@ class PostRepository:
         tag_normalized: Sequence[str] | None = None,
         cursor: Cursor | None = None,
         top_cursor: TopCursor | None = None,
+        role: str | None = None,
     ) -> list[PostRow]:
-        """全部公开看板的反馈汇总；可按看板与标签筛选。"""
+        """全部可查看看板的反馈汇总；可按看板与标签筛选。"""
         return await self._list(
             board_slug=board_slug,
+            role=role,
             limit=limit,
             sort=sort,
             statuses=statuses,
@@ -151,7 +160,7 @@ class PostRepository:
         )
 
     async def author_facets(
-        self, *, board_slug: str | None = None
+        self, *, board_slug: str | None = None, role: str | None = None
     ) -> list[tuple[str, int]]:
         """筛选器候选：登录作者显示名与匿名昵称合并计数。"""
         name = func.coalesce(User.display_name, Post.anonymous_name)
@@ -166,6 +175,9 @@ class PostRepository:
         )
         if board_slug:
             stmt = stmt.where(Board.slug == board_slug)
+        condition = board_view_condition(role)
+        if condition is not None:
+            stmt = stmt.where(condition)
         return [(row[0], row[1]) for row in (await self.session.execute(stmt)).all()]
 
     async def get_with_board(
@@ -183,8 +195,10 @@ class PostRepository:
         post, board, author_name = row
         return post, board, author_name
 
-    async def titles_for_ids(self, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """引用列表用：只返回仍存在的反馈标题。"""
+    async def titles_for_ids(
+        self, ids: Sequence[uuid.UUID], role: str | None = None
+    ) -> dict[uuid.UUID, str]:
+        """引用列表用：只返回仍存在且可见的反馈标题。"""
         if not ids:
             return {}
         stmt = (
@@ -192,6 +206,9 @@ class PostRepository:
             .join(Board, Board.id == Post.board_id)
             .where(Post.id.in_(ids))
         )
+        condition = board_view_condition(role)
+        if condition is not None:
+            stmt = stmt.where(condition)
         return {row[0]: row[1] for row in (await self.session.execute(stmt)).all()}
 
     async def neighbors(

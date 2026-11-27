@@ -139,8 +139,8 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 健康检查（含数据库探活） |
-| GET | `/api/v1/dashboard` | 首页聚合：统计、最近反馈 / 公告 / 更新日志，单次请求全拿 |
-| GET | `/api/v1/boards` | 看板列表（含反馈数、每个能力的角色阈值与当前身份的能力位） |
+| GET | `/api/v1/dashboard` | 首页聚合：统计、最近反馈 / 公告 / 更新日志，单次请求全拿（按看板可见性过滤） |
+| GET | `/api/v1/boards` | 看板列表（只含可查看的看板；带反馈数、两个角色阈值与当前身份的能力位） |
 | GET | `/api/v1/boards/{slug}` | 看板详情 |
 | GET | `/api/v1/boards/{slug}/posts?limit=&cursor=` | 看板内反馈列表，keyset 分页；支持 `status=`、`sort=recent\|top`、`q=` 标题/摘要搜索、重复 `tag=` 标签筛选（OR） |
 | POST | `/api/v1/boards/{slug}/posts` | 发布反馈（`201`，匿名或登录）；可带自定义昵称、浏览器环境信息与标签（≤5 个） |

@@ -6,9 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.identity import Identity
 from app.repositories.dashboard import DashboardRepository
 from app.schemas.dashboard import DashboardCounts, DashboardSummary
 from app.services.announcements import AnnouncementService
+from app.services.board_access import identity_role
 from app.services.changelogs import ChangelogService
 from app.services.posts import PostService
 
@@ -33,22 +35,29 @@ class DashboardService:
         self.announcements = announcements
         self.changelogs = changelogs
 
-    async def counts(self, *, now: datetime | None = None) -> DashboardCounts:
+    async def counts(
+        self, *, identity: Identity = None, now: datetime | None = None
+    ) -> DashboardCounts:
         moment = (now or datetime.now(UTC)).replace(tzinfo=None)
+        role = identity_role(identity)
         posts, unclosed, recent = await self.repository.count_posts(
-            since=moment - RECENT_WINDOW
+            since=moment - RECENT_WINDOW, role=role
         )
         return DashboardCounts(
             posts=posts,
             unclosed=unclosed,
             recent=recent,
-            boards=await self.repository.count_boards(),
+            boards=await self.repository.count_boards(role),
         )
 
-    async def summary(self, *, now: datetime | None = None) -> DashboardSummary:
+    async def summary(
+        self, *, identity: Identity = None, now: datetime | None = None
+    ) -> DashboardSummary:
         return DashboardSummary(
-            counts=await self.counts(now=now),
-            recent_posts=await self.posts.recent(limit=RECENT_POST_LIMIT),
+            counts=await self.counts(identity=identity, now=now),
+            recent_posts=await self.posts.recent(
+                limit=RECENT_POST_LIMIT, identity=identity
+            ),
             # 草稿谁都不给：首页面向所有人，管理员要看草稿请去各自列表页。
             announcements=(
                 await self.announcements.list_entries(

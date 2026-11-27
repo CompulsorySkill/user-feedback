@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
@@ -27,9 +28,14 @@ async def app_exception_handler(_request: Request, exc: AppException) -> JSONRes
 async def validation_exception_handler(
     _request: Request, exc: RequestValidationError
 ) -> JSONResponse:
+    # pydantic 的 model_validator 抛 ValueError 时，errors() 的 ctx 里会带原始异常对象，
+    # 直接 json.dumps 会 500，所以统一转成字符串。
     return JSONResponse(
         status_code=422,
-        content={"detail": exc.errors(), "code": "VALIDATION_ERROR"},
+        content={
+            "detail": jsonable_encoder(exc.errors(), custom_encoder={ValueError: str}),
+            "code": "VALIDATION_ERROR",
+        },
     )
 
 

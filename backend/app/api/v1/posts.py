@@ -64,6 +64,7 @@ TagQuery = Annotated[
 @router.get("", response_model=Page[PostSummary], summary="全部看板反馈汇总")
 async def list_posts(
     service: PostServiceDep,
+    identity: IdentityDep,
     limit: LimitQuery = 20,
     cursor: CursorQuery = None,
     status: StatusQuery = None,
@@ -74,6 +75,7 @@ async def list_posts(
     author: AuthorQuery = None,
 ) -> Page[PostSummary]:
     return await service.list_all(
+        identity=identity,
         limit=limit,
         cursor_raw=cursor,
         status=status,
@@ -91,9 +93,9 @@ async def list_posts(
     summary="反馈作者候选（筛选器用）",
 )
 async def list_authors(
-    service: PostServiceDep, board: BoardQuery = None
+    service: PostServiceDep, identity: IdentityDep, board: BoardQuery = None
 ) -> list[AuthorFacet]:
-    return await service.list_authors(board_slug=board)
+    return await service.list_authors(board_slug=board, identity=identity)
 
 
 @router.get("/{post_id}", response_model=PostDetail, summary="反馈详情")
@@ -260,8 +262,10 @@ async def unvote_post(
 @router.get(
     "/{post_id}/comments", response_model=CommentList, summary="评论列表（扁平）"
 )
-async def list_comments(post_id: uuid.UUID, service: CommentServiceDep) -> CommentList:
-    return await service.list(post_id)
+async def list_comments(
+    post_id: uuid.UUID, identity: IdentityDep, service: CommentServiceDep
+) -> CommentList:
+    return await service.list(post_id, identity)
 
 
 @router.post(

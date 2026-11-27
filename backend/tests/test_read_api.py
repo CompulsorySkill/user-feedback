@@ -36,11 +36,7 @@ async def test_list_boards_with_counts(client: AsyncClient, sqlite_conn) -> None
     assert [board["slug"] for board in boards] == ["product", "internal"]
     assert boards[0]["post_count"] == 2
     assert boards[0]["created_at"].endswith("+00:00")
-    assert boards[0]["permissions"] == {
-        "post": "anonymous",
-        "vote": "anonymous",
-        "comment": "anonymous",
-    }
+    assert boards[0]["permissions"] == {"view": "anonymous", "act": "anonymous"}
 
 
 async def test_board_detail_unknown_returns_404(

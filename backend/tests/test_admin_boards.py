@@ -161,7 +161,7 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
             "slug": "New-Board",
             "name": "  新看板  ",
             "description": "  说明  ",
-            "permissions": {"vote": "user", "comment": "admin"},
+            "permissions": {"view": "anonymous", "act": "user"},
         },
     )
     assert created.status_code == 201
@@ -170,14 +170,9 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
     assert body["name"] == "新看板"
     assert body["description"] == "说明"
     # 能力位是按管理员身份算的，所以恒为 true，与阈值无关。
-    assert body["permissions"] == {
-        "post": "anonymous",
-        "vote": "user",
-        "comment": "admin",
-    }
-    assert body["can_post"] is True
-    assert body["can_vote"] is True
-    assert body["can_comment"] is True
+    assert body["permissions"] == {"view": "anonymous", "act": "user"}
+    assert body["can_view"] is True
+    assert body["can_act"] is True
     assert body["post_count"] == 0
 
     listed = await client.get("/api/v1/admin/boards")
@@ -189,7 +184,7 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
             "slug": "renamed",
             "name": "改名后",
             "description": None,
-            "permissions": {"post": "user"},
+            "permissions": {"view": "user", "act": "user"},
         },
     )
     assert updated.status_code == 200
@@ -197,11 +192,7 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
     assert updated.json()["name"] == "改名后"
     assert updated.json()["description"] is None
     # 只改传入的能力，其余保持原阈值。
-    assert updated.json()["permissions"] == {
-        "post": "user",
-        "vote": "user",
-        "comment": "admin",
-    }
+    assert updated.json()["permissions"] == {"view": "user", "act": "user"}
 
     public = await client.get("/api/v1/boards/renamed")
     assert public.status_code == 200

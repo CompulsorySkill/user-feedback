@@ -65,6 +65,7 @@ async def get_board(
 async def list_board_posts(
     slug: str,
     service: PostServiceDep,
+    identity: IdentityDep,
     limit: LimitQuery = 20,
     cursor: CursorQuery = None,
     status: StatusQuery = None,
@@ -75,6 +76,7 @@ async def list_board_posts(
 ) -> Page[PostSummary]:
     return await service.list_for_board(
         slug,
+        identity=identity,
         limit=limit,
         cursor_raw=cursor,
         status=status,

@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Board, Post, PostTag, Tag
+from app.repositories.visibility import board_view_condition
 
 
 class TagRepository:
@@ -19,6 +20,7 @@ class TagRepository:
         *,
         board_slug: str | None = None,
         builtin_only: bool = False,
+        role: str | None = None,
     ):
         """返回标签及其帖子数；计数可按看板限定。"""
         counts = (
@@ -29,6 +31,9 @@ class TagRepository:
         )
         if board_slug is not None:
             counts = counts.where(Board.slug == board_slug)
+        condition = board_view_condition(role)
+        if condition is not None:
+            counts = counts.where(condition)
         counted = counts.subquery()
 
         stmt = (
@@ -41,10 +46,10 @@ class TagRepository:
         return stmt
 
     async def list_builtin(
-        self, *, board_slug: str | None = None
+        self, *, board_slug: str | None = None, role: str | None = None
     ) -> list[tuple[Tag, int]]:
         rows = await self.session.execute(
-            self._with_counts(board_slug=board_slug, builtin_only=True)
+            self._with_counts(board_slug=board_slug, builtin_only=True, role=role)
         )
         return [(tag, count) for tag, count in rows.all()]
 
@@ -52,8 +57,11 @@ class TagRepository:
         self,
         *,
         board_slug: str | None = None,
+        role: str | None = None,
     ) -> list[tuple[Tag, int]]:
-        rows = await self.session.execute(self._with_counts(board_slug=board_slug))
+        rows = await self.session.execute(
+            self._with_counts(board_slug=board_slug, role=role)
+        )
         return [(tag, count) for tag, count in rows.all()]
 
     async def get_by_normalized(self, normalized: str) -> Tag | None:

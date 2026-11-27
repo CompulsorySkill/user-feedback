@@ -19,7 +19,7 @@ from app.repositories.comments import CommentRepository
 from app.repositories.posts import PostRepository
 from app.repositories.uploads import UploadRepository
 from app.schemas.comment import CommentCreateRequest, CommentItem, CommentList
-from app.services.board_access import ensure_board_allows
+from app.services.board_access import ensure_board_allows, ensure_post_viewable
 from app.services.mentions import MentionService
 from app.services.rich_text import collect_media_keys, content_text, validate_rich_text
 
@@ -65,8 +65,9 @@ class CommentService:
             created_at=comment.created_at,
         )
 
-    async def list(self, post_id: uuid.UUID) -> CommentList:
-        await self._post(post_id)
+    async def list(self, post_id: uuid.UUID, identity: Identity = None) -> CommentList:
+        _post, board = await self._post(post_id)
+        ensure_post_viewable(board, identity)
         rows = await self.comments.list_for_post(post_id)
         return CommentList(
             items=[self._item(comment, name) for comment, name in rows],
@@ -84,7 +85,7 @@ class CommentService:
             raise AppException(403, code="POST_CLOSED", detail="反馈已关闭，不能评论")
         if identity is None:
             raise AppException(403, code="IDENTITY_REQUIRED", detail="缺少身份")
-        ensure_board_allows(board, "comment", identity)
+        ensure_board_allows(board, "act", identity)
 
         await enforce_rate_limit(
             self.session, identity_key=identity.key, action="comment"

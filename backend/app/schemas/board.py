@@ -5,8 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.models.board import ROLE_LEVEL as BOARD_ROLE_LEVEL
 from app.schemas.common import UTCModel
 
 SLUG_PATTERN = r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$"
@@ -16,9 +17,16 @@ BoardRole = Literal["anonymous", "user", "admin"]
 
 
 class BoardPermissions(BaseModel):
-    post: BoardRole = "anonymous"
-    vote: BoardRole = "anonymous"
-    comment: BoardRole = "anonymous"
+    """两个阈值：能不能看见（view）、能不能参与（act = 发布 + 投票 + 评论）。"""
+
+    view: BoardRole = "anonymous"
+    act: BoardRole = "anonymous"
+
+    @model_validator(mode="after")
+    def _act_not_looser_than_view(self) -> BoardPermissions:
+        if BOARD_ROLE_LEVEL[self.act] < BOARD_ROLE_LEVEL[self.view]:
+            raise ValueError("「可参与」不能比「可查看」更宽松")
+        return self
 
 
 class BoardSummary(UTCModel):
@@ -29,9 +37,8 @@ class BoardSummary(UTCModel):
     # 看板配置的阈值（与看者无关）。
     permissions: BoardPermissions
     # 服务端按当前身份算好的能力位，前端只用于入口显隐。
-    can_post: bool = False
-    can_vote: bool = False
-    can_comment: bool = False
+    can_view: bool = False
+    can_act: bool = False
     post_count: int
     created_at: datetime
 
@@ -73,9 +80,8 @@ class BoardCreateRequest(BaseModel):
 class BoardPermissionsUpdate(BaseModel):
     """只改传入的能力；缺省的能力保持原值。"""
 
-    post: BoardRole | None = None
-    vote: BoardRole | None = None
-    comment: BoardRole | None = None
+    view: BoardRole | None = None
+    act: BoardRole | None = None
 
 
 class BoardUpdateRequest(BaseModel):
