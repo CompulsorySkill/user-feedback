@@ -437,6 +437,23 @@ keyset 分页。响应：
 - `action` 精确筛选；`before_id` 为上一页最后一条的 `id`；按 `id` 倒序。
 - 审计写入失败 best-effort：记录服务端日志，不回滚已提交的业务操作。
 
+## 11.5 首页（dashboard）
+
+`GET /v1/dashboard` 是首页唯一的读接口，一次性返回全部板块，避免前端编排多个请求的失败组合。
+无查询参数，各块条数是服务端常量（最近反馈 8、公告 3、更新日志 5）。
+
+| 字段 | 内容 |
+|---|---|
+| `counts` | `posts` 反馈总数 / `unclosed`（`status != closed`）/ `recent`（`created_at >= now - 7×24h`）/ `boards` 看板数 |
+| `recent_posts` | 跨看板最新 8 条 `PostSummary`（自带 `board_slug` / `board_name`，不含 `contact`） |
+| `announcements` | 已发布公告最多 3 条，**置顶优先**，其余按创建时间倒序 |
+| `changelogs` | 已发布更新日志最多 5 条，按创建时间倒序（与 `/v1/changelogs` 列表同序） |
+
+- 公开：未识别访客也返回 200，且**不**顺手签发匿名 cookie（纯读路径）。
+- 草稿（公告 / 更新日志）对**任何身份**都不返回，管理员也一样；要看草稿走各自列表页的 `include_drafts`。
+- 计数在数据库侧聚合（`COUNT` + `CASE`），不把整表读进内存。
+- 响应与调用者身份无关（不返回按身份算的看板能力位）；看板列表要看 `GET /v1/boards`。
+
 ## 12. 端点一览
 
 | 方法 | 路径 | 权限 |
@@ -445,6 +462,7 @@ keyset 分页。响应：
 | GET | `/v1/boards`、`/v1/boards/{slug}` | 公开；`permissions` 为阈值，`can_post` / `can_vote` / `can_comment` 按当前身份算 |
 | GET | `/v1/boards/{slug}/posts` | 公开 |
 | POST | `/v1/boards/{slug}/posts` | 看板 `permissions.post`；可带 `tags` / `contact`（联系方式仅作者与管理员可见） |
+| GET | `/v1/dashboard` | 公开；首页聚合，一次返回 `counts` / `recent_posts` / `announcements` / `changelogs` |
 | GET | `/v1/site` | 公开；`{name, storage_prefix}`，前缀等于 `/<BASE_PATH>/<S3_BUCKET>` |
 | GET | `/v1/admins` | 公开；`[{id, name}]`，编辑器 `@` 提及用，含数据库管理员与已注册的系统管理员，不含邮箱 |
 | GET | `/v1/tags` | 公开；内置标签（`include_custom=true` 含用户标签，`board=<slug>` 限定计数范围） |

@@ -9,7 +9,12 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'feedback',
+      name: 'home',
+      component: () => import('@/views/HomeView.vue'),
+    },
+    {
+      path: '/b',
+      name: 'boards',
       component: () => import('@/views/AllPostsView.vue'),
     },
     {
@@ -140,7 +145,8 @@ router.beforeEach(async (to) => {
 
 router.afterEach((to) => {
   const titles: Record<string, string> = {
-    feedback: '全部反馈',
+    home: '首页',
+    boards: '全部反馈',
     board: '看板',
     'new-post': '发布反馈',
     'new-post-board': '发布反馈',

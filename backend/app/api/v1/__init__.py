@@ -11,6 +11,7 @@ from app.api.v1 import (
     auth,
     boards,
     changelogs,
+    dashboard,
     posts,
     site,
     uploads,
@@ -20,6 +21,7 @@ v1_router = APIRouter(prefix="/v1")
 v1_router.include_router(auth.router)
 v1_router.include_router(site.router)
 v1_router.include_router(boards.router)
+v1_router.include_router(dashboard.router)
 v1_router.include_router(admin_boards.router)
 v1_router.include_router(admin_tags.router)
 v1_router.include_router(admin_audit.router)

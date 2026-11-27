@@ -196,6 +196,22 @@ export interface Page<T> {
   next_cursor: string | null;
 }
 
+/** 首页计数口径：未关闭 = status != closed；近 7 天 = 滚动 7×24h。 */
+export interface DashboardCounts {
+  posts: number;
+  unclosed: number;
+  recent: number;
+  boards: number;
+}
+
+/** 首页单次拉取的聚合数据，字段随功能逐票扩展。 */
+export interface DashboardSummary {
+  counts: DashboardCounts;
+  recent_posts: PostSummary[];
+  announcements: AnnouncementSummary[];
+  changelogs: ChangelogSummary[];
+}
+
 /** 任务状态：没有 post_tasks 行 = pending，有行且未完成 = active。 */
 export type TaskState = 'pending' | 'active' | 'done';
 

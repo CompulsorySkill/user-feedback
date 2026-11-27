@@ -36,6 +36,7 @@ from app.services.audit import AuditService
 from app.services.boards import BoardService
 from app.services.changelogs import ChangelogService
 from app.services.comments import CommentService
+from app.services.dashboard import DashboardService
 from app.services.mentions import MentionService
 from app.services.posts import PostService
 from app.services.tags import TagService
@@ -186,6 +187,15 @@ def get_board_service(session: SessionDep, boards: BoardRepoDep) -> BoardService
     return BoardService(session, boards)
 
 
+def get_dashboard_service(
+    session: SessionDep,
+    posts: PostServiceDep,
+    announcements: AnnouncementServiceDep,
+    changelogs: ChangelogServiceDep,
+) -> DashboardService:
+    return DashboardService(session, posts, announcements, changelogs)
+
+
 def get_mention_service(
     mentions: PostMentionRepoDep, comments: CommentRepoDep
 ) -> MentionService:
@@ -281,5 +291,6 @@ UploadCleanupServiceDep = Annotated[
 ]
 VoteServiceDep = Annotated[VoteService, Depends(get_vote_service)]
 CommentServiceDep = Annotated[CommentService, Depends(get_comment_service)]
+DashboardServiceDep = Annotated[DashboardService, Depends(get_dashboard_service)]
 MentionServiceDep = Annotated[MentionService, Depends(get_mention_service)]
 AdminTaskServiceDep = Annotated[AdminTaskService, Depends(get_admin_task_service)]

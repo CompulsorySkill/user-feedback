@@ -122,11 +122,24 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 近期加固（A2–A5）：会话自动续期（`X-Session-Expired` + refresh 重放）、POST SSO 登录（token 不进 URL）、
 匿名合并失败降级、生产配置/备份恢复演练。运维步骤见 [docs/ops.md](docs/ops.md)。
 
+## 页面与路由
+
+| 路径 | 页面 |
+|---|---|
+| `/` | 首页（dashboard）：四项统计、公告、更新日志、最近反馈（不含看板板块） |
+| `/b` | 全部反馈（跨看板的反馈聚合流） |
+| `/b/:slug` | 单看板（筛选、排序、分页） |
+| `/b/:slug/new`、`/new` | 发布反馈 |
+| `/post/:id`、`/post/:id/edit` | 反馈详情 / 编辑 |
+| `/announcements`、`/changelog` | 公告与更新日志 |
+| `/admin/*` | 管理员页面（非管理员 404） |
+
 ## 已实现接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 健康检查（含数据库探活） |
+| GET | `/api/v1/dashboard` | 首页聚合：统计、最近反馈 / 公告 / 更新日志，单次请求全拿 |
 | GET | `/api/v1/boards` | 看板列表（含反馈数、每个能力的角色阈值与当前身份的能力位） |
 | GET | `/api/v1/boards/{slug}` | 看板详情 |
 | GET | `/api/v1/boards/{slug}/posts?limit=&cursor=` | 看板内反馈列表，keyset 分页；支持 `status=`、`sort=recent\|top`、`q=` 标题/摘要搜索、重复 `tag=` 标签筛选（OR） |

@@ -288,6 +288,15 @@ class PostService:
         rows = await self.posts.author_facets(board_slug=board_slug)
         return [AuthorFacet(name=name, post_count=count) for name, count in rows]
 
+    async def recent(self, *, limit: int = 8) -> list[PostSummary]:
+        """首页用：跨看板最新几条，不做分页也不接筛选。"""
+        rows = await self.posts.list_all(limit=limit, sort="recent")
+        tag_map = await self.tags.for_posts([post.id for post, *_ in rows])
+        return [
+            _summary(post, slug, name, author_name, tag_map.get(post.id, []))
+            for post, slug, name, author_name in rows
+        ]
+
     async def get(self, post_id: uuid.UUID, viewer: Identity = None) -> PostDetail:
         row = await self.posts.get_with_board(post_id)
         if row is None:

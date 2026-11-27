@@ -123,7 +123,7 @@ onMounted(load);
 
 <template>
   <div class="container">
-    <RouterLink to="/" class="back-link">
+    <RouterLink to="/b" class="back-link">
       <IconArrowLeft :size="15" :stroke-width="2" /> 返回全部反馈
     </RouterLink>
 

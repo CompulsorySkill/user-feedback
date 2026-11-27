@@ -11,7 +11,7 @@ import { buttonVariants } from '@/components/ui/button';
       <h1>页面不存在</h1>
       <p>你访问的页面不存在，或没有访问权限。</p>
       <RouterLink
-        to="/"
+        to="/b"
         data-slot="button"
         :class="buttonVariants({ variant: 'ghost', size: 'lg' })"
         >浏览全部反馈</RouterLink

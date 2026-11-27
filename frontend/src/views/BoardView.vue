@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { IconLoader2, IconPlus, IconRefresh } from '@tabler/icons-vue';
+import { IconPlus } from '@tabler/icons-vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 
 import { getBoard, listBoards } from '@/api/boards';
 import { ApiError } from '@/api/client';
 import type { Board } from '@/api/types';
-import BoardSidebar from '@/components/BoardSidebar.vue';
+import BoardLayout from '@/components/BoardLayout.vue';
 import PostFeed from '@/components/PostFeed.vue';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 
 const route = useRoute();
 
@@ -18,6 +18,10 @@ const loading = ref(true);
 const errorMessage = ref('');
 
 const totalCount = computed(() => boards.value.reduce((sum, item) => sum + item.post_count, 0));
+const state = computed<'loading' | 'error' | 'ready'>(() => {
+  if (loading.value) return 'loading';
+  return board.value ? 'ready' : 'error';
+});
 
 function slug(): string {
   return String(route.params.slug ?? '');
@@ -58,46 +62,37 @@ watch(() => route.params.slug, load);
 </script>
 
 <template>
-  <div class="container">
-    <p v-if="loading" class="loading-line">
-      <IconLoader2 class="spin" :size="16" :stroke-width="2" /> 正在加载反馈…
-    </p>
-
-    <div v-else-if="board" class="board-layout" :class="{ 'board-layout-single': !boards.length }">
-      <BoardSidebar :boards="boards" :active-slug="board.slug" :total-count="totalCount" />
-
-      <div class="board-main">
-        <header class="board-header">
-          <div class="board-header-main">
-            <span class="board-slug">/{{ board.slug }}</span>
-            <h1>{{ board.name }}</h1>
-            <p class="board-description">{{ board.description ?? '暂无描述' }}</p>
-            <div class="board-meta">
-              <span>{{ board.post_count }} 条反馈</span>
-              <span v-if="board.can_vote">可投票</span>
-              <span v-if="board.can_comment">可评论</span>
-            </div>
-          </div>
-          <RouterLink
-            v-if="board.can_post"
-            :to="`/b/${board.slug}/new`"
-            data-slot="button"
-            :class="buttonVariants({ variant: 'default', size: 'lg' })"
-          >
-            <IconPlus :size="16" :stroke-width="2" />
-            发布反馈
-          </RouterLink>
-        </header>
-
-        <PostFeed :board-slug="board.slug" />
+  <BoardLayout
+    :state="state"
+    :boards="boards"
+    :active-slug="board?.slug ?? null"
+    :total-count="totalCount"
+    :error-message="errorMessage"
+    loading-text="正在加载反馈…"
+    @retry="load"
+  >
+    <template #header>
+      <div v-if="board" class="board-header-main">
+        <span class="board-slug">/{{ board.slug }}</span>
+        <h1>{{ board.name }}</h1>
+        <p class="board-description">{{ board.description ?? '暂无描述' }}</p>
+        <div class="board-meta">
+          <span>{{ board.post_count }} 条反馈</span>
+          <span v-if="board.can_vote">可投票</span>
+          <span v-if="board.can_comment">可评论</span>
+        </div>
       </div>
-    </div>
+      <RouterLink
+        v-if="board?.can_post"
+        :to="`/b/${board.slug}/new`"
+        data-slot="button"
+        :class="buttonVariants({ variant: 'default', size: 'lg' })"
+      >
+        <IconPlus :size="16" :stroke-width="2" />
+        发布反馈
+      </RouterLink>
+    </template>
 
-    <div v-else class="inline-error">
-      <span>{{ errorMessage }}</span>
-      <Button type="button" @click="load" variant="ghost" size="lg">
-        <IconRefresh :size="15" :stroke-width="2" /> 重试
-      </Button>
-    </div>
-  </div>
+    <PostFeed v-if="board" :board-slug="board.slug" />
+  </BoardLayout>
 </template>

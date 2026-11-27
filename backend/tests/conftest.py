@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 from alembic.config import Config
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from alembic import command
 from app.api.deps import get_storage_backend
@@ -72,6 +72,17 @@ def sqlite_conn(db_path: Path) -> Iterator[sqlite3.Connection]:
         yield conn
     finally:
         conn.close()
+
+
+@pytest.fixture
+async def session(db_path: Path) -> AsyncIterator[AsyncSession]:
+    """绕过 HTTP 直接跑 service 用例（如需要固定时钟）。"""
+    engine = create_async_engine(sqlite_url(db_path))
+    try:
+        async with async_sessionmaker(engine, expire_on_commit=False)() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -298,6 +309,40 @@ def insert_changelog(
             json.dumps(content or {"type": "doc", "content": []}),
             "",
             1 if published else 0,
+            stamp if published else None,
+            stamp,
+            stamp,
+        ),
+    )
+    conn.commit()
+    return entry_id.hex
+
+
+def insert_announcement(
+    conn: sqlite3.Connection,
+    *,
+    title: str,
+    created_at: datetime,
+    published: bool = True,
+    pinned: bool = False,
+    content: dict | None = None,
+) -> str:
+    import json
+    import uuid
+
+    entry_id = uuid.uuid4()
+    stamp = sqlite_timestamp(created_at)
+    conn.execute(
+        "INSERT INTO announcements (id, title, content, excerpt, is_published,"
+        " is_pinned, published_at, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            entry_id.hex,
+            title,
+            json.dumps(content or {"type": "doc", "content": []}),
+            "",
+            1 if published else 0,
+            1 if pinned else 0,
             stamp if published else None,
             stamp,
             stamp,

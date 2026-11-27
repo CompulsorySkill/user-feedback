@@ -183,7 +183,8 @@ code {
   background: var(--surface-muted);
 }
 
-.nav-link.router-link-exact-active {
+/* 前缀匹配：/b 在 /b/:slug 下也高亮，/changelog 同理覆盖详情页。 */
+.nav-link.router-link-active {
   color: var(--brand);
   background: var(--brand-soft);
   font-weight: 550;
