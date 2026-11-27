@@ -71,6 +71,24 @@ async def test_first_write_issues_signed_anonymous_cookie(client: AsyncClient) -
     assert client.cookies.get(COOKIE) == value
 
 
+async def test_anonymous_cookie_lasts_30_days(client: AsyncClient) -> None:
+    """匿名 cookie 是编辑匿名帖的凭据，有效期锁在 30 天。"""
+    response = await client.post(
+        "/api/v1/uploads/presign",
+        json={
+            "filename": "demo.png",
+            "content_type": "image/png",
+            "purpose": "post_image",
+            "size": 1024,
+        },
+    )
+    assert response.status_code == 200, response.text
+
+    set_cookie = response.headers["set-cookie"]
+    assert "HttpOnly" in set_cookie
+    assert "Max-Age=2592000" in set_cookie
+
+
 async def test_cookie_signature_is_stable_within_session(
     client: AsyncClient, sqlite_conn
 ) -> None:

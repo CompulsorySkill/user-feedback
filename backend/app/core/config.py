@@ -65,8 +65,9 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
 
     # 匿名身份 cookie 与 presign 有效期。
+    # 匿名 cookie 是编辑匿名帖的凭据，给足 30 天；过期即失去编辑权（见 ADR-0001）。
     anonymous_cookie_name: str = "feedback_anonymous"
-    anonymous_cookie_max_age: int = 60 * 60 * 24 * 180
+    anonymous_cookie_max_age: int = 60 * 60 * 24 * 30
     presign_expires_seconds: int = 600
 
     # 本系统会话 JWT 有效期。
