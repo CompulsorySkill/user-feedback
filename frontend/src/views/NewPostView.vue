@@ -27,9 +27,9 @@ const boards = ref<Board[]>([]);
 const board = ref<Board | null>(null);
 const boardSlug = ref('');
 const selectableBoards = computed(() =>
-  boards.value.filter((item) => item.can_post || item.slug === board.value?.slug),
+  boards.value.filter((item) => item.can_act || item.slug === board.value?.slug),
 );
-const canPost = computed(() => Boolean(board.value?.can_post));
+const canPost = computed(() => Boolean(board.value?.can_act));
 const loading = ref(true);
 const loadError = ref('');
 const title = ref('');
@@ -70,7 +70,7 @@ async function load(): Promise<void> {
     // 看板页进来沿用 URL；否则默认第一个可访客发布的看板。
     const initial = routed
       ? boards.value.find((item) => item.slug === routed)
-      : (boards.value.find((item) => item.can_post) ?? boards.value[0]);
+      : (boards.value.find((item) => item.can_act) ?? boards.value[0]);
     if (!initial) {
       loadError.value = routed ? '看板不存在或未公开。' : '还没有可发布的看板。';
       return;
@@ -168,7 +168,7 @@ onMounted(() => {
         v-if="!canPost"
         class="mt-5 rounded-[10px] border border-border bg-secondary px-4 py-3 text-sm text-muted-foreground"
       >
-        该看板当前不允许你的身份发布反馈，请先登录或改选其他看板。
+        该看板当前不允许你的身份参与，请先登录或改选其他看板。
       </div>
 
       <form

@@ -24,6 +24,7 @@ import TagList from '@/components/TagList.vue';
 import { Button, buttonVariants } from '@/components/ui/button';
 import VoteButton from '@/components/VoteButton.vue';
 import { useConfirm } from '@/composables/useConfirm';
+import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
 import { useAuthStore } from '@/stores/auth';
 import { formatDate, formatDateTime, formatRelative } from '@/utils/date';
 
@@ -39,9 +40,8 @@ const actionError = ref('');
 
 const isClosed = computed(() => post.value?.status === 'closed');
 const canEdit = computed(() => post.value?.can_edit ?? false);
-// 看板层面的许可；反馈关闭仍然单独冻结。
-const canVote = computed(() => Boolean(post.value?.can_vote) && !isClosed.value);
-const canComment = computed(() => Boolean(post.value?.can_comment) && !isClosed.value);
+// 看板层面的「参与」许可（发布 / 投票 / 评论合一）；反馈关闭仍然单独冻结。
+const canAct = computed(() => Boolean(post.value?.can_act) && !isClosed.value);
 
 function onPostUpdated(updated: PostDetail): void {
   post.value = updated;
@@ -79,7 +79,7 @@ async function load(): Promise<void> {
     errorMessage.value =
       error instanceof ApiError
         ? error.status === 404
-          ? '这条反馈不存在或未公开。'
+          ? '这条反馈不存在或你无权查看。'
           : error.message
         : '加载失败，请稍后重试。';
   } finally {
@@ -88,6 +88,8 @@ async function load(): Promise<void> {
 }
 
 watch(() => route.params.id, load, { immediate: true });
+// 身份变化会影响 can_act 与可读性，重新取一次详情。
+useReloadOnIdentityChange(() => void load());
 </script>
 
 <template>
@@ -233,23 +235,19 @@ watch(() => route.params.id, load, { immediate: true });
                 {{
                   isClosed
                     ? '反馈已关闭'
-                    : canVote
+                    : canAct
                       ? '匿名即可投票 · 评论支持 3 层回复'
-                      : '该看板当前不允许你的身份投票'
+                      : '该看板当前不允许你的身份参与'
                 }}
               </span>
-              <VoteButton
-                :post-id="post.id"
-                :initial-count="post.vote_count"
-                :disabled="!canVote"
-              />
+              <VoteButton :post-id="post.id" :initial-count="post.vote_count" :disabled="!canAct" />
             </footer>
           </article>
 
           <CommentSection
             :post-id="post.id"
-            :closed="!canComment"
-            :closed-hint="isClosed ? undefined : '该看板当前不允许你的身份评论'"
+            :closed="!canAct"
+            :closed-hint="isClosed ? undefined : '该看板当前不允许你的身份参与'"
             @count="post.comment_count = $event"
           />
         </div>

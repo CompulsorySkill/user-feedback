@@ -9,6 +9,7 @@ import type { Board } from '@/api/types';
 import BoardLayout from '@/components/BoardLayout.vue';
 import PostFeed from '@/components/PostFeed.vue';
 import { buttonVariants } from '@/components/ui/button';
+import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
 
 const boards = ref<Board[]>([]);
 const loading = ref(true);
@@ -34,6 +35,7 @@ async function load(): Promise<void> {
 }
 
 onMounted(load);
+useReloadOnIdentityChange(() => void load());
 </script>
 
 <template>

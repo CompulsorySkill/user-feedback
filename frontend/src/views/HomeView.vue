@@ -9,6 +9,7 @@ import type { DashboardSummary } from '@/api/types';
 import EmptyState from '@/components/EmptyState.vue';
 import PostCard from '@/components/PostCard.vue';
 import { Button } from '@/components/ui/button';
+import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
 import { formatRelative } from '@/utils/date';
 
 const dashboard = ref<DashboardSummary | null>(null);
@@ -40,6 +41,8 @@ async function load(): Promise<void> {
 }
 
 onMounted(load);
+// 首页内容按看板可见性过滤，换身份必须重拉。
+useReloadOnIdentityChange(() => void load());
 </script>
 
 <template>

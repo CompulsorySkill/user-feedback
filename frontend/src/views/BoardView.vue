@@ -9,6 +9,7 @@ import type { Board } from '@/api/types';
 import BoardLayout from '@/components/BoardLayout.vue';
 import PostFeed from '@/components/PostFeed.vue';
 import { buttonVariants } from '@/components/ui/button';
+import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
 
 const route = useRoute();
 
@@ -59,6 +60,10 @@ onMounted(() => {
 });
 
 watch(() => route.params.slug, load);
+useReloadOnIdentityChange(() => {
+  void loadBoards();
+  void load();
+});
 </script>
 
 <template>
@@ -78,12 +83,11 @@ watch(() => route.params.slug, load);
         <p class="board-description">{{ board.description ?? '暂无描述' }}</p>
         <div class="board-meta">
           <span>{{ board.post_count }} 条反馈</span>
-          <span v-if="board.can_vote">可投票</span>
-          <span v-if="board.can_comment">可评论</span>
+          <span v-if="board.can_act">可参与</span>
         </div>
       </div>
       <RouterLink
-        v-if="board?.can_post"
+        v-if="board?.can_act"
         :to="`/b/${board.slug}/new`"
         data-slot="button"
         :class="buttonVariants({ variant: 'default', size: 'lg' })"

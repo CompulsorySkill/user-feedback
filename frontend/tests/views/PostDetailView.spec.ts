@@ -66,8 +66,7 @@ function detail(overrides: Partial<PostDetail> = {}): PostDetail {
     contact: null,
     can_edit: false,
     can_close: false,
-    can_vote: true,
-    can_comment: true,
+    can_act: true,
     timeline: [],
     task: null,
     can_accept_task: false,
@@ -172,27 +171,25 @@ describe('PostDetailView 同看板侧栏', () => {
     expect(wrapper.text()).not.toContain('联系方式');
   });
 
-  it('看板不允许时禁用投票并提示', async () => {
-    mocks.getPost.mockResolvedValue(detail({ can_vote: false }));
+  it('看板不允许参与时禁用投票并提示', async () => {
+    mocks.getPost.mockResolvedValue(detail({ can_act: false }));
     const wrapper = await mountView();
 
     expect(wrapper.get('.vote-stub').attributes('data-disabled')).toBe('true');
-    expect(wrapper.text()).toContain('该看板当前不允许你的身份投票');
+    expect(wrapper.text()).toContain('该看板当前不允许你的身份参与');
   });
 
-  it('看板不允许时收起评论框并说明原因', async () => {
-    mocks.getPost.mockResolvedValue(detail({ can_comment: false }));
+  it('看板不允许参与时收起评论框并说明原因', async () => {
+    mocks.getPost.mockResolvedValue(detail({ can_act: false }));
     const wrapper = await mountView();
 
     const comments = wrapper.get('.comments-stub');
     expect(comments.attributes('data-closed')).toBe('true');
-    expect(comments.attributes('data-hint')).toBe('该看板当前不允许你的身份评论');
+    expect(comments.attributes('data-hint')).toBe('该看板当前不允许你的身份参与');
   });
 
   it('反馈关闭时优先提示已关闭', async () => {
-    mocks.getPost.mockResolvedValue(
-      detail({ status: 'closed', can_vote: true, can_comment: true }),
-    );
+    mocks.getPost.mockResolvedValue(detail({ status: 'closed', can_act: true }));
     const wrapper = await mountView();
 
     expect(wrapper.get('.vote-stub').attributes('data-disabled')).toBe('true');

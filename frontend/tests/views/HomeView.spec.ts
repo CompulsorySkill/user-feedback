@@ -289,3 +289,21 @@ describe('HomeView 空态', () => {
     wrapper.unmount();
   });
 });
+
+describe('HomeView 身份变化', () => {
+  beforeEach(() => {
+    mocks.getDashboard.mockReset();
+    mocks.getDashboard.mockResolvedValue(summary());
+  });
+
+  it('登录 / 退出后重新拉取，避免残留上一个身份的看板与反馈', async () => {
+    const wrapper = await mountView();
+    expect(mocks.getDashboard).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new Event('feedback:auth-changed'));
+    await flushPromises();
+
+    expect(mocks.getDashboard).toHaveBeenCalledTimes(2);
+    wrapper.unmount();
+  });
+});

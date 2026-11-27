@@ -36,9 +36,8 @@ interface BoardForm {
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/;
 
 const CAPABILITIES: { key: BoardCapability; label: string }[] = [
-  { key: 'post', label: '发布反馈' },
-  { key: 'vote', label: '投票' },
-  { key: 'comment', label: '评论' },
+  { key: 'view', label: '可查看' },
+  { key: 'act', label: '参与' },
 ];
 
 // 角色是单调阶梯：选了「谁都能」，登录用户与管理员自然也能。
@@ -59,7 +58,7 @@ function emptyForm(): BoardForm {
     slug: '',
     name: '',
     description: '',
-    permissions: { post: 'anonymous', vote: 'anonymous', comment: 'anonymous' },
+    permissions: { view: 'anonymous', act: 'anonymous' },
   };
 }
 
@@ -247,7 +246,8 @@ onMounted(load);
           </Select>
         </div>
         <p class="text-xs text-muted-foreground">
-          角色是单调阶梯：谁都能做 ⇒ 登录用户也能做 ⇒ 管理员恒可；管理员不受这些开关约束。
+          角色是单调阶梯：谁都能做 ⇒ 登录用户也能做 ⇒ 管理员恒可。「参与」= 发布反馈 + 投票 + 评论；
+          不可查看的看板也无法参与，因此「参与」不能比「可查看」更宽松。
         </p>
       </div>
 

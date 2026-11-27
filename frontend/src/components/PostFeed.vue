@@ -26,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
 import {
   normalizeAuthor,
   normalizeSearch,
@@ -272,6 +273,11 @@ onMounted(() => {
   void loadTags();
   void loadAuthors();
   void load();
+});
+useReloadOnIdentityChange(() => {
+  void loadTags();
+  void loadAuthors();
+  scheduleLoad();
 });
 onUnmounted(() => {
   // 防抖不随组件作用域释放，卸载后仍可能触发一次 syncQuery 改写路由。

@@ -52,10 +52,9 @@ function board(overrides: Partial<Board> = {}): Board {
     slug: 'product',
     name: '功能需求',
     description: null,
-    permissions: { post: 'anonymous', vote: 'anonymous', comment: 'anonymous' },
-    can_post: true,
-    can_vote: true,
-    can_comment: true,
+    permissions: { view: 'anonymous', act: 'anonymous' },
+    can_view: true,
+    can_act: true,
     post_count: 3,
     created_at: '2026-03-01T12:00:00Z',
     ...overrides,
@@ -101,7 +100,7 @@ describe('NewPostView 看板选择', () => {
     mocks.listBoards.mockResolvedValue([
       board(),
       board({ id: 2, slug: 'bugs', name: '问题反馈' }),
-      board({ id: 3, slug: 'internal', name: '内部看板', can_post: false }),
+      board({ id: 3, slug: 'internal', name: '内部看板', can_act: false }),
     ]);
     mocks.listBuiltinTags.mockResolvedValue([]);
     mocks.createPost.mockResolvedValue({ id: 'post-1' });
@@ -203,7 +202,7 @@ describe('NewPostView 看板选择', () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.text()).toContain('该看板当前不允许你的身份发布反馈');
+    expect(wrapper.text()).toContain('该看板当前不允许你的身份参与');
     expect(triggerText(wrapper)).toBe('内部看板');
     expect(await openBoardOptions(wrapper)).toEqual(['功能需求', '问题反馈', '内部看板']);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();

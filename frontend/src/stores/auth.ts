@@ -7,6 +7,11 @@ export const useAuthStore = defineStore('auth', () => {
   const me = ref<AuthMe | null>(null);
   const loading = ref(false);
 
+  /** 身份变了就广播：列表 / 看板 / 首页的数据按身份过滤，不重拉会看到上一个身份的内容。 */
+  function announceIdentityChange(): void {
+    window.dispatchEvent(new Event('feedback:auth-changed'));
+  }
+
   const user = computed<AuthUser | null>(() => me.value?.user ?? null);
   const isAuthenticated = computed(() => Boolean(me.value?.authenticated));
   const isAdmin = computed(() => Boolean(me.value?.is_admin));
@@ -18,6 +23,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function hydrate(): Promise<void> {
     loading.value = true;
+    const before = me.value?.user?.id ?? null;
     try {
       me.value = await getMe();
     } catch {
@@ -25,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       loading.value = false;
     }
+    if ((me.value?.user?.id ?? null) !== before) announceIdentityChange();
   }
 
   async function refresh(): Promise<boolean> {
@@ -41,6 +48,7 @@ export const useAuthStore = defineStore('auth', () => {
       await logoutSession();
     } finally {
       me.value = null;
+      announceIdentityChange();
     }
   }
 
