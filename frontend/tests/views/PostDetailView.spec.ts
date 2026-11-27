@@ -54,7 +54,8 @@ function detail(overrides: Partial<PostDetail> = {}): PostDetail {
     tags: [],
     content: { type: 'doc', content: [] },
     environment: null,
-    is_author: false,
+    can_edit: false,
+    can_close: false,
     timeline: [],
     task: null,
     can_accept_task: false,
@@ -128,6 +129,20 @@ describe('PostDetailView 同看板侧栏', () => {
     const wrapper = await mountView();
 
     expect(wrapper.find('.changelog-attachments').exists()).toBe(false);
+  });
+
+  it('匿名作者拿到 can_edit 时显示编辑入口', async () => {
+    mocks.getPost.mockResolvedValue(detail({ can_edit: true }));
+    const wrapper = await mountView();
+
+    expect(wrapper.find('a[data-to="/post/post-2/edit"]').exists()).toBe(true);
+  });
+
+  it('没有 can_edit 时不显示编辑入口', async () => {
+    mocks.getPost.mockResolvedValue(detail());
+    const wrapper = await mountView();
+
+    expect(wrapper.find('a[data-to="/post/post-2/edit"]').exists()).toBe(false);
   });
 
   it('看板只有这一条反馈时显示空态', async () => {

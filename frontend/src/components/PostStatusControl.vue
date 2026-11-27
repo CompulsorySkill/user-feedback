@@ -33,9 +33,8 @@ const STATUS_OPTIONS: Array<{ value: PostStatus; label: string }> = [
   { value: 'closed', label: '已关闭' },
 ];
 
-const isAuthor = computed(() => auth.isAuthenticated && props.post.is_author);
-// 最终权限以后端状态机为准，这里只控制入口显隐。
-const canAuthorClose = computed(() => isAuthor.value && props.post.status !== 'closed');
+// 作者的单向关闭入口：服务端已算好 can_close，这里只控制显隐。
+const canAuthorClose = computed(() => props.post.can_close);
 
 async function applyStatus(target: PostStatus): Promise<void> {
   if (pending.value || target === props.post.status) return;

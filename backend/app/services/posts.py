@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hmac
 import uuid
 from datetime import UTC, datetime
 
@@ -60,6 +61,48 @@ POST_MEDIA_PURPOSES: dict[str, tuple[str, ...]] = {
 
 def _actor_name(user) -> str:
     return user.display_name or user.email
+
+
+def _editor_name(identity: Identity, post: Post) -> str:
+    """时间线展示名快照：登录用户用显示名，匿名作者用昵称，都没有则「匿名用户」。"""
+    if isinstance(identity, AuthenticatedUser):
+        return _actor_name(identity.user)
+    return post.anonymous_name or "匿名用户"
+
+
+def _is_post_owner(post: Post, viewer: Identity) -> bool:
+    """编辑权限的身份层：管理员、登录作者，或持有该匿名帖 token 的访客。
+
+    匿名 cookie 是 HMAC 签名 + httpOnly，且登录时由 merge_anonymous_identity
+    把 anonymous_token 换成 author_id，因此只对「仍是匿名帖」的历史记录生效。
+    """
+    if isinstance(viewer, AuthenticatedUser):
+        return viewer.is_admin or post.author_id == viewer.user.id
+    if isinstance(viewer, AnonymousIdentity):
+        return (
+            post.author_id is None
+            and post.anonymous_token is not None
+            and hmac.compare_digest(post.anonymous_token, viewer.token)
+        )
+    return False
+
+
+def _can_edit(post: Post, viewer: Identity) -> bool:
+    """镜像 update() 的放行结果：身份命中，且管理员或未被 close 冻结。"""
+    if not _is_post_owner(post, viewer):
+        return False
+    return (isinstance(viewer, AuthenticatedUser) and viewer.is_admin) or (
+        post.status != "closed"
+    )
+
+
+def _can_close(post: Post, viewer: Identity) -> bool:
+    """作者专有的单向关闭权：登录作者本人，且尚未关闭。"""
+    return (
+        isinstance(viewer, AuthenticatedUser)
+        and post.author_id == viewer.user.id
+        and post.status != "closed"
+    )
 
 
 def _summary(
@@ -241,9 +284,6 @@ class PostService:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
 
         post, board, author_name = row
-        is_author = (
-            isinstance(viewer, AuthenticatedUser) and post.author_id == viewer.user.id
-        )
         viewer_id = viewer.user.id if isinstance(viewer, AuthenticatedUser) else None
         events = await self.timeline.list_events(post.id)
         task = await self.timeline.get_task(post.id)
@@ -265,7 +305,8 @@ class PostService:
             environment=(
                 ClientEnvironment(**post.client_env) if post.client_env else None
             ),
-            is_author=is_author,
+            can_edit=_can_edit(post, viewer),
+            can_close=_can_close(post, viewer),
             timeline=[
                 PostTimelineEvent(
                     id=event.id,
@@ -367,11 +408,7 @@ class PostService:
             post_id=post.id,
             event_type="created",
             actor_id=identity.user.id if authenticated else None,
-            actor_name=(
-                _actor_name(identity.user)
-                if authenticated
-                else (payload.anonymous_name or "匿名用户")
-            ),
+            actor_name=_editor_name(identity, post),
             to_status="open",
             created_at=post.created_at,
         )
@@ -528,26 +565,39 @@ class PostService:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
         post, _board, _author = row
 
-        is_admin = isinstance(identity, AuthenticatedUser) and identity.is_admin
-        is_author = (
-            isinstance(identity, AuthenticatedUser)
-            and post.author_id == identity.user.id
-        )
-        if not (is_admin or is_author):
+        if not _is_post_owner(post, identity):
             raise AppException(403, code="POST_EDIT_FORBIDDEN", detail="无权编辑该反馈")
-        if post.status == "closed" and not is_admin:
+        if not _can_edit(post, identity):
+            # 身份已命中，这里只剩「非管理员碰上 closed」一种情况。
             raise AppException(403, code="POST_CLOSED", detail="已关闭的反馈不能编辑")
+        # 迁移看板会改变可见范围与看板统计，匿名作者只能改内容。
+        if payload.board_slug is not None and not isinstance(
+            identity, AuthenticatedUser
+        ):
+            raise AppException(
+                403,
+                code="POST_BOARD_MOVE_FORBIDDEN",
+                detail="匿名发布的反馈不能迁移看板，请登录后再改",
+            )
 
+        await enforce_rate_limit(
+            self.session, identity_key=identity.key, action="post_edit"
+        )
+
+        changed = False
         if payload.board_slug is not None:
             board = await self.boards.get_public_by_slug(payload.board_slug)
             if board is None:
                 raise AppException(
                     404, code="BOARD_NOT_FOUND", detail="看板不存在或未公开"
                 )
-            post.board_id = board.id
-        if payload.title is not None:
+            if board.id != post.board_id:
+                post.board_id = board.id
+                changed = True
+        if payload.title is not None and payload.title != post.title:
             post.title = payload.title
-        if payload.content is not None:
+            changed = True
+        if payload.content is not None and payload.content != post.content:
             previous_media = collect_media_keys(post.content)
             post.content = payload.content
             post.excerpt = await validate_rich_text(
@@ -558,8 +608,28 @@ class PostService:
                 uploads=self.uploads,
             )
             await self.mentions.sync(post.id, post.content)
+            changed = True
         if payload.tags is not None:
             tag_ids = await self.tag_service.resolve_tag_ids(payload.tags, identity)
-            await self.tags.replace_for_post(post.id, tag_ids)
+            existing_ids = {
+                tag.id
+                for tag in (await self.tags.for_posts([post.id])).get(post.id, [])
+            }
+            if existing_ids != set(tag_ids):
+                await self.tags.replace_for_post(post.id, tag_ids)
+                changed = True
+
+        # 一次成功且确有变化的编辑只记一条事件；审计日志各自独立记录。
+        if changed:
+            self.timeline.add_event(
+                post_id=post.id,
+                event_type="edited",
+                actor_id=(
+                    identity.user.id
+                    if isinstance(identity, AuthenticatedUser)
+                    else None
+                ),
+                actor_name=_editor_name(identity, post),
+            )
         await self.session.commit()
         return await self.get(post_id, identity)

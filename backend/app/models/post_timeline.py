@@ -10,7 +10,13 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base
 
-EVENT_TYPES = ("created", "status_changed", "task_accepted", "task_completed")
+EVENT_TYPES = (
+    "created",
+    "status_changed",
+    "task_accepted",
+    "task_completed",
+    "edited",
+)
 
 
 class PostTimelineEvent(Base):

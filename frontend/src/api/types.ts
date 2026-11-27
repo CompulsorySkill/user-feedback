@@ -74,7 +74,8 @@ export type PostTimelineEventType =
   | 'created'
   | 'status_changed'
   | 'task_accepted'
-  | 'task_completed';
+  | 'task_completed'
+  | 'edited';
 
 export interface PostTimelineEvent {
   id: number;
@@ -96,7 +97,9 @@ export interface PostDetail extends PostSummary {
   board: BoardRef;
   content: import('@/types/content').JSONContent;
   environment: ClientEnvironment | null;
-  is_author: boolean;
+  /** 服务端算好的能力位：前端只用于入口显隐，权限判定仍以接口为准。 */
+  can_edit: boolean;
+  can_close: boolean;
   timeline: PostTimelineEvent[];
   task: PostTaskInfo | null;
   can_accept_task: boolean;

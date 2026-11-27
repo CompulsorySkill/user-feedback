@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +46,9 @@ class PostTimelineRepository:
             actor_name=actor_name,
             from_status=from_status,
             to_status=to_status,
-            **({"created_at": created_at} if created_at is not None else {}),
+            # 用 Python 侧时间戳而不是 DB 默认值：SQLite 的 CURRENT_TIMESTAMP 截到秒，
+            # 与毫秒级历史行混排时会把同一秒内的事件排到前面。
+            created_at=created_at or datetime.now(UTC),
         )
         self.session.add(event)
         return event

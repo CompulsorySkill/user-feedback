@@ -48,11 +48,11 @@ const editorRef = ref<InstanceType<typeof PostEditor> | null>(null);
 const submitting = ref(false);
 const error = ref('');
 
-const canEdit = computed(() => {
-  if (!post.value) return false;
-  if (auth.isAdmin) return true;
-  return Boolean(post.value.is_author) && post.value.status !== 'closed';
-});
+const canEdit = computed(() => post.value?.can_edit ?? false);
+// 匿名发布的反馈不能迁移看板，服务端会回 403 POST_BOARD_MOVE_FORBIDDEN。
+const canMoveBoard = computed(
+  () => Boolean(post.value) && (auth.isAdmin || !post.value?.is_anonymous),
+);
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -142,11 +142,13 @@ onMounted(() => {
       <header class="page-header">
         <p class="eyebrow">编辑反馈</p>
         <h1>编辑反馈</h1>
-        <p class="muted">编辑即覆盖，不保留历史版本；已关闭的反馈仅管理员可编辑。</p>
+        <p class="muted">
+          编辑即覆盖，不保留历史版本；每次保存都会在进度时间线留一条记录，已关闭的反馈仅管理员可编辑。
+        </p>
       </header>
 
       <div v-if="!canEdit" class="notice notice-closed">
-        你没有编辑这条反馈的权限（匿名发布或不是作者 / 已关闭）。
+        你没有编辑这条反馈的权限（不是作者，或反馈已关闭）。
       </div>
 
       <form v-else class="compose" @submit.prevent="submit">
@@ -159,6 +161,7 @@ onMounted(() => {
           <span class="field-label">所属板块</span>
           <Select
             :model-value="boardSlug"
+            :disabled="!canMoveBoard"
             @update:model-value="(value) => (boardSlug = String(value))"
           >
             <SelectTrigger class="w-full" aria-label="选择所属板块">
@@ -170,6 +173,9 @@ onMounted(() => {
               </SelectItem>
             </SelectContent>
           </Select>
+          <span v-if="!canMoveBoard" class="muted">
+            匿名发布的反馈不能迁移看板，登录后即可调整。
+          </span>
         </div>
 
         <div class="field">

@@ -14,7 +14,7 @@ from app.schemas.tag import TagRef
 
 PostStatus = Literal["open", "planned", "in_progress", "completed", "closed"]
 PostTimelineEventType = Literal[
-    "created", "status_changed", "task_accepted", "task_completed"
+    "created", "status_changed", "task_accepted", "task_completed", "edited"
 ]
 
 
@@ -82,7 +82,9 @@ class PostDetail(PostSummary):
     board: BoardRef
     content: dict[str, Any]
     environment: ClientEnvironment | None = None
-    is_author: bool = False
+    # 服务端算好的能力位，前端只用于入口显隐：「我是谁」不再当作「我能做什么」。
+    can_edit: bool = False
+    can_close: bool = False
     timeline: list[PostTimelineEvent] = Field(default_factory=list)
     task: PostTaskInfo | None = None
     can_accept_task: bool = False

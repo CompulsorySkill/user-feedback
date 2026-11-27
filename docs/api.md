@@ -11,7 +11,7 @@
 | 身份 | 来源 | 能做什么 |
 |---|---|---|
 | 未识别 | 无 cookie | 只读公开内容 |
-| 匿名 | 首次写操作签发 `feedback_anonymous`（HttpOnly 签名 cookie） | 发帖 / 投票 / 评论（受看板匿名开关限制）、上传 |
+| 匿名 | 首次写操作签发 `feedback_anonymous`（HttpOnly 签名 cookie） | 发帖 / 投票 / 评论（受看板匿名开关限制）、编辑自己的匿名帖、上传 |
 | 用户 | SSO 签发 access + refresh cookie | 匿名全部能力 + 编辑/关闭自己的反馈 |
 | 管理员 | 数据库 `users.role='admin'`，由系统管理员在用户管理页授予 | 状态任意流转、编辑任意反馈、更新日志 / 公告 / 看板 / 标签全部写操作 |
 | 系统管理员 | **仅** `ADMIN_EMAILS` 命中的登录用户，请求时派生 | 管理员全部能力 + 提升 / 降级管理员 |
@@ -33,7 +33,7 @@
 | 发帖 | ❌ | 看板 `allow_guest_posting` | ✅ | ✅ | ✅ |
 | 投票 / 取消 | ❌ | 看板 `allow_guest_voting` | ✅ | ✅ | ✅ |
 | 评论 | ❌ | 看板 `allow_guest_commenting` | ✅ | ✅ | ✅ |
-| 编辑自己的反馈 / 标签 | ❌ | ❌（匿名无作者身份） | 非 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
+| 编辑自己的反馈 / 标签 | ❌ | 非 closed 时 ✅（凭匿名 cookie 证明归属，不能迁看板） | 非 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
 | 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） | 任意流转（含重开） |
 | 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
 | 查看用户目录 | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -58,7 +58,8 @@
 | completed | 任意 | closed |
 | closed | 任意（含重开 open） | ❌ |
 
-- 匿名 Post 没有作者，只有管理员能改状态。
+- 匿名 Post 没有作者账号，只有管理员能改状态（匿名 cookie 不授权状态流转）；
+  但**编辑内容**可以，凭据与「登录时合并匿名身份」是同一枚 cookie，见 § 编辑反馈。
 - `closed` 冻结：不可编辑、不可新投票、不可新评论；已有数据保留，管理员重开后恢复。
 - 每次状态变化都会写入 `post_timeline_events`，记录 `from_status` / `to_status`、actor 与时间快照；
   同时保留原有审计日志 `post.status`。
@@ -93,9 +94,12 @@
 - `previous` / `next`：同看板下比当前反馈更早 / 更晚的各 5 条（`(created_at, id)` 排序，均按时间正序返回），
   供详情页左侧相邻反馈列表使用；不区分状态，不含当前这条。
 
-- `event_type`：`created` / `status_changed` / `task_accepted` / `task_completed`。
+- `event_type`：`created` / `status_changed` / `task_accepted` / `task_completed` / `edited`。
 - 发帖时自动记录 `created`；迁移会为历史反馈回填一条 `created`。
 - `can_accept_task` / `can_complete_task` 由服务端按当前登录身份计算，前端只用于按钮显隐。
+- `can_edit` / `can_close` 同理：`can_edit` 镜像 `PATCH /v1/posts/{id}` 的放行结果
+  （管理员 / 登录作者 / 匿名 cookie 持有者，且未被 `closed` 冻结），`can_close` 仅对
+  「未关闭的登录作者」为真。前端不再自己拼作者与状态判断。
 - 被提及指 **反馈正文或评论**里的 mention `id` 等于当前用户 id；命中任一位置即可获得任务权限。
   任务权限只认可管理员 mention（与编辑器候选一致），伪造普通用户 id 不会授权。
 - 接受任务：仅被提及的登录用户，且当前无任务、状态不是 `completed / closed`；成功后状态变为 `in_progress`，
@@ -108,8 +112,19 @@
 `PATCH /v1/posts/{id}` 接受 `title` / `content` / `tags` / `board_slug`，字段缺省表示不改；
 作者与管理员可调用（`closed` 仅管理员），编辑即覆盖、无版本历史。
 
+- **作者可以是登录用户，也可以是匿名帖的 cookie 持有者**：匿名 cookie（HMAC 签名 + HttpOnly）
+  与 `posts.anonymous_token` 常量时间比对命中即视为作者。cookie 过期即失去编辑权；
+  登录时 `merge_anonymous_identity` 会把 `anonymous_token` 换成 `author_id`，此后用账号编辑。
+  决策记录见 `docs/adr/0001-anonymous-post-edit.md`。
+- 匿名作者**只能改** `title` / `content` / `tags`；带 `board_slug` 返回 `403 POST_BOARD_MOVE_FORBIDDEN`。
+  看板开关 `allow_guest_posting` 只约束发布，关掉后存量匿名帖仍可编辑。
 - `board_slug` 用于把反馈迁到另一个看板，只能指定**公开看板**，否则 `404 BOARD_NOT_FOUND`。
-- 管理员迁移看板会在审计日志 `post.update` 的 `detail.board_changed` 标记；不写时间线事件。
+- **确有字段变化**的编辑会追加一条 `edited` 时间线事件（管理员编辑也写），`actor_name` 沿用
+  `created` 的规则：登录用户取显示名，匿名作者取昵称，都没有则「匿名用户」。
+  字段值没变、只是重提交同内容的请求不会新增事件（但仍计入 `post_edit` 限流）。
+- 编辑限流 `post_edit`：600 秒内 20 次，超出返回 `429 RATE_LIMITED`。
+- 管理员编辑额外写审计日志 `post.update`（含 `board_changed` 等字段标记与 IP），与时间线并存。
+- `closed` 的反馈对作者（含匿名）返回 `403 POST_CLOSED`，管理员不受限。
 
 ## 4. 标签
 
@@ -420,8 +435,8 @@ keyset 分页。响应：
 | GET | `/v1/posts/authors` | 公开；作者候选（显示名 + 匿名昵称 + `post_count`），支持 `board=` |
 | GET | `/v1/admin/boards` | 管理员 |
 | POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
-| GET | `/v1/posts/{id}` | 公开（返回 `is_author`、时间线、任务与当前用户可执行动作） |
-| PATCH | `/v1/posts/{id}` | 作者 / 管理员；可改 `title` / `content` / `tags` / `board_slug` |
+| GET | `/v1/posts/{id}` | 公开（返回 `can_edit` / `can_close`、时间线、任务与当前用户可执行动作） |
+| PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `board_slug`（匿名作者不能迁看板） |
 | DELETE | `/v1/posts/{id}` | 管理员；级联删除评论、投票与标签关联 |
 | PATCH | `/v1/posts/{id}/status` | 作者（仅关闭）/ 管理员 |
 | POST | `/v1/posts/{id}/task/accept` | 正文中被提及的登录用户；置为进行中并记录任务 |

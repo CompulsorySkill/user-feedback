@@ -36,7 +36,8 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
     board: { id: 1, slug: 'general', name: 'General' },
     content: { type: 'doc', content: [] },
     environment: null,
-    is_author: false,
+    can_edit: false,
+    can_close: false,
     timeline: [
       {
         id: 1,
@@ -69,6 +70,36 @@ describe('PostTimeline', () => {
   beforeEach(() => {
     mocks.accept.mockReset();
     mocks.complete.mockReset();
+  });
+
+  it('展示编辑事件与修改人', () => {
+    const wrapper = mount(PostTimeline, {
+      props: {
+        post: post({
+          timeline: [
+            {
+              id: 1,
+              event_type: 'created',
+              from_status: null,
+              to_status: 'open',
+              actor_name: '匿名用户',
+              created_at: stamp,
+            },
+            {
+              id: 2,
+              event_type: 'edited',
+              from_status: null,
+              to_status: null,
+              actor_name: '匿名用户',
+              created_at: stamp,
+            },
+          ],
+        }),
+      },
+    });
+
+    expect(wrapper.text()).toContain('编辑反馈');
+    expect(wrapper.text()).toContain('匿名用户 修改');
   });
 
   it('展示状态事件与修改人', () => {

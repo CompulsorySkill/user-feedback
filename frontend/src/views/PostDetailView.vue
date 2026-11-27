@@ -38,11 +38,7 @@ const deleting = ref(false);
 const actionError = ref('');
 
 const isClosed = computed(() => post.value?.status === 'closed');
-const canEdit = computed(() => {
-  if (!post.value) return false;
-  if (auth.isAdmin) return true;
-  return post.value.is_author && post.value.status !== 'closed';
-});
+const canEdit = computed(() => post.value?.can_edit ?? false);
 
 function onPostUpdated(updated: PostDetail): void {
   post.value = updated;

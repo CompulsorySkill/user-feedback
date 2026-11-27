@@ -299,7 +299,7 @@ async def test_author_can_edit_own_post(
     body = response.json()
     assert body["title"] == "新标题"
     assert body["excerpt"] == "修改后的正文"
-    assert body["is_author"] is True
+    assert body["can_edit"] is True
 
 
 async def test_author_cannot_edit_others_post(

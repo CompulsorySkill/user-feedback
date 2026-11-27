@@ -79,7 +79,8 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
     tags: [],
     board: { id: 1, slug: 'product', name: '功能需求' },
     content: { type: 'doc', content: [] },
-    is_author: true,
+    can_edit: true,
+    can_close: true,
     ...overrides,
   } as PostDetail;
 }
@@ -141,6 +142,20 @@ describe('EditPostView 所属板块', () => {
 
     expect(mocks.updatePost).toHaveBeenCalledTimes(1);
     expect(mocks.updatePost.mock.calls[0][1]).not.toHaveProperty('board_slug');
+    wrapper.unmount();
+  });
+
+  it('匿名作者能进表单，但不能迁移看板', async () => {
+    mocks.getPost.mockResolvedValue(
+      post({ is_anonymous: true, can_edit: true, can_close: false, author_name: null }),
+    );
+    mocks.getMe.mockResolvedValue({ authenticated: false, is_admin: false });
+    const wrapper = mountView();
+    await flushPromises();
+
+    expect(wrapper.find('form').exists()).toBe(true);
+    expect(wrapper.get('[data-slot="select-trigger"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.text()).toContain('匿名发布的反馈不能迁移看板');
     wrapper.unmount();
   });
 

@@ -29,6 +29,7 @@ function eventLabel(event: PostTimelineEvent): string {
   if (event.event_type === 'created') return '提出反馈';
   if (event.event_type === 'task_accepted') return '接受任务';
   if (event.event_type === 'task_completed') return '完成任务';
+  if (event.event_type === 'edited') return '编辑反馈';
   return event.to_status ? statusLabels[event.to_status] : '状态更新';
 }
 
@@ -36,6 +37,7 @@ function actorVerb(event: PostTimelineEvent): string {
   if (event.event_type === 'created') return '提出';
   if (event.event_type === 'task_accepted') return '接受';
   if (event.event_type === 'task_completed') return '完成';
+  if (event.event_type === 'edited') return '修改';
   return '修改状态';
 }
 
