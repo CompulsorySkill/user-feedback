@@ -82,6 +82,8 @@ class PostDetail(PostSummary):
     board: BoardRef
     content: dict[str, Any]
     environment: ClientEnvironment | None = None
+    # 联系方式：只有作者本人（含匿名 cookie 持有者）与管理员能拿到，其他人恒为 None。
+    contact: str | None = None
     # 服务端算好的能力位，前端只用于入口显隐：「我是谁」不再当作「我能做什么」。
     can_edit: bool = False
     can_close: bool = False
@@ -105,6 +107,8 @@ class PostCreateRequest(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     content: dict[str, Any]
     anonymous_name: str | None = Field(default=None, max_length=50)
+    # 可选的联系方式，无格式校验；去空白后空串视为未填。
+    contact: str | None = Field(default=None, max_length=200)
     environment: ClientEnvironment | None = None
     tags: list[str] = Field(default_factory=list, max_length=5)
 
@@ -116,13 +120,13 @@ class PostCreateRequest(BaseModel):
             raise ValueError("标题不能为空")
         return title
 
-    @field_validator("anonymous_name")
+    @field_validator("anonymous_name", "contact")
     @classmethod
-    def _normalize_name(cls, value: str | None) -> str | None:
+    def _normalize_optional_text(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        name = value.strip()
-        return name or None
+        text = value.strip()
+        return text or None
 
 
 class PostStatusUpdate(BaseModel):
@@ -135,6 +139,14 @@ class PostUpdateRequest(BaseModel):
     tags: list[str] | None = Field(default=None, max_length=5)
     # 迁移所属看板；只能移到公开看板，None 表示不改。
     board_slug: str | None = Field(default=None, max_length=64)
+    # None 表示不改；空串表示清空已填的联系方式。
+    contact: str | None = Field(default=None, max_length=200)
+
+    @field_validator("contact")
+    @classmethod
+    def _strip_optional_contact(cls, value: str | None) -> str | None:
+        # 只去空白，不把空串折成 None：update() 用「非 None」表示「本次要改」。
+        return None if value is None else value.strip()
 
     @field_validator("title")
     @classmethod

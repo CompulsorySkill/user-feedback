@@ -105,6 +105,11 @@ def _can_close(post: Post, viewer: Identity) -> bool:
     )
 
 
+def _visible_contact(post: Post, viewer: Identity) -> str | None:
+    """联系方式的可读范围恰好等于「作者本人或管理员」，与 closed 无关。"""
+    return post.contact if _is_post_owner(post, viewer) else None
+
+
 def _summary(
     post,
     board_slug: str,
@@ -305,6 +310,7 @@ class PostService:
             environment=(
                 ClientEnvironment(**post.client_env) if post.client_env else None
             ),
+            contact=_visible_contact(post, viewer),
             can_edit=_can_edit(post, viewer),
             can_close=_can_close(post, viewer),
             timeline=[
@@ -396,6 +402,7 @@ class PostService:
                 identity.token if isinstance(identity, AnonymousIdentity) else None
             ),
             anonymous_name=None if authenticated else payload.anonymous_name,
+            contact=payload.contact,
             client_env=(
                 payload.environment.model_dump(exclude_none=True)
                 if payload.environment is not None
@@ -618,6 +625,10 @@ class PostService:
             if existing_ids != set(tag_ids):
                 await self.tags.replace_for_post(post.id, tag_ids)
                 changed = True
+        # 空串表示清空；省略或 null 表示不改。
+        if payload.contact is not None and payload.contact != (post.contact or ""):
+            post.contact = payload.contact or None
+            changed = True
 
         # 一次成功且确有变化的编辑只记一条事件；审计日志各自独立记录。
         if changed:

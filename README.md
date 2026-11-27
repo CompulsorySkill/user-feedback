@@ -143,8 +143,8 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | POST | `/api/v1/admin/uploads/cleanup?dry_run=&grace_hours=` | 清理超期未引用上传对象（管理员，可预演） |
 | GET | `/api/v1/admin/boards` | 看板列表（管理员，含未公开） |
 | POST / PATCH / DELETE | `/api/v1/admin/boards[/{id}]` | 新建 / 修改 / 删除看板（管理员；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除） |
-| GET | `/api/v1/posts/{id}` | 反馈详情（含 Tiptap JSON、看板、`can_edit` / `can_close`、时间线） |
-| PATCH | `/api/v1/posts/{id}` | 编辑反馈 / 标签（登录作者、匿名 cookie 持有者、管理员；关闭态仅管理员） |
+| GET | `/api/v1/posts/{id}` | 反馈详情（含 Tiptap JSON、看板、`can_edit` / `can_close`、时间线；`contact` 仅作者与管理员可见） |
+| PATCH | `/api/v1/posts/{id}` | 编辑反馈 / 标签 / 联系方式（登录作者、匿名 cookie 持有者、管理员；关闭态仅管理员） |
 | PATCH | `/api/v1/posts/{id}/status` | 状态流转（管理员任意，作者仅单向关闭） |
 | POST | `/api/v1/posts/{id}/task/accept` | 被提及用户接受任务（置为进行中） |
 | POST | `/api/v1/posts/{id}/task/complete` | 任务接受者完成任务（置为已完成） |

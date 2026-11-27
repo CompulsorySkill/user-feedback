@@ -149,6 +149,8 @@ async def update_post(
                 "content_changed": payload.content is not None,
                 "tags_changed": payload.tags is not None,
                 "board_changed": payload.board_slug is not None,
+                # 只记布尔，不把联系方式明文写进审计日志。
+                "contact_changed": payload.contact is not None,
             },
             ip=request_ip(request),
         )

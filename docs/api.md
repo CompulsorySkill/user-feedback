@@ -100,6 +100,8 @@
 - `can_edit` / `can_close` 同理：`can_edit` 镜像 `PATCH /v1/posts/{id}` 的放行结果
   （管理员 / 登录作者 / 匿名 cookie 持有者，且未被 `closed` 冻结），`can_close` 仅对
   「未关闭的登录作者」为真。前端不再自己拼作者与状态判断。
+- `contact`（联系方式）**只对作者本人（含匿名 cookie 持有者）与管理员返回**，其他任何查看者
+  恒为 `null`；列表 / 筛选 / 导出接口从不包含该字段。前端以「字段有值」作为渲染依据。
 - 被提及指 **反馈正文或评论**里的 mention `id` 等于当前用户 id；命中任一位置即可获得任务权限。
   任务权限只认可管理员 mention（与编辑器候选一致），伪造普通用户 id 不会授权。
 - 接受任务：仅被提及的登录用户，且当前无任务、状态不是 `completed / closed`；成功后状态变为 `in_progress`，
@@ -109,7 +111,7 @@
 
 ### 编辑反馈
 
-`PATCH /v1/posts/{id}` 接受 `title` / `content` / `tags` / `board_slug`，字段缺省表示不改；
+`PATCH /v1/posts/{id}` 接受 `title` / `content` / `tags` / `board_slug` / `contact`，字段缺省表示不改；
 作者与管理员可调用（`closed` 仅管理员），编辑即覆盖、无版本历史。
 
 - **作者可以是登录用户，也可以是匿名帖的 cookie 持有者**：匿名 cookie（HMAC 签名 + HttpOnly）
@@ -124,6 +126,9 @@
   字段值没变、只是重提交同内容的请求不会新增事件（但仍计入 `post_edit` 限流）。
 - 编辑限流 `post_edit`：600 秒内 20 次，超出返回 `429 RATE_LIMITED`。
 - 管理员编辑额外写审计日志 `post.update`（含 `board_changed` 等字段标记与 IP），与时间线并存。
+  `contact` 只记 `contact_changed` 布尔，**不写明文**。
+- `contact`：不传或 `null` 表示不改，传空串 / 纯空白表示清空；去首尾空白后写入（≤200 字符，
+  不做电话 / 邮箱等格式校验）。匿名作者也可修改自己帖的联系方式。
 - `closed` 的反馈对作者（含匿名）返回 `403 POST_CLOSED`，管理员不受限。
 
 ## 4. 标签
@@ -214,6 +219,7 @@ keyset 分页。响应：
 |---|---|---|---|
 | vote | 1 分钟 | 20 | POST/DELETE `/posts/{id}/vote` |
 | post | 10 分钟 | 5 | POST `/boards/{slug}/posts` |
+| post_edit | 10 分钟 | 20 | PATCH `/posts/{id}`（通过权限校验后计数，含无变化的重复提交） |
 | comment | 1 分钟 | 10 | POST `/posts/{id}/comments` |
 
 超限返回 `429 RATE_LIMITED`，事务回滚；每小时清理 1 小时前的窗口。
@@ -419,7 +425,7 @@ keyset 分页。响应：
 | GET | `/health` | 公开 |
 | GET | `/v1/boards`、`/v1/boards/{slug}` | 公开 |
 | GET | `/v1/boards/{slug}/posts` | 公开 |
-| POST | `/v1/boards/{slug}/posts` | 匿名 / 登录；可带 `tags` |
+| POST | `/v1/boards/{slug}/posts` | 匿名 / 登录；可带 `tags` / `contact`（联系方式仅作者与管理员可见） |
 | GET | `/v1/site` | 公开；`{name, storage_prefix}`，前缀等于 `/<BASE_PATH>/<S3_BUCKET>` |
 | GET | `/v1/admins` | 公开；`[{id, name}]`，编辑器 `@` 提及用，含数据库管理员与已注册的系统管理员，不含邮箱 |
 | GET | `/v1/tags` | 公开；内置标签（`include_custom=true` 含用户标签，`board=<slug>` 限定计数范围） |
@@ -436,7 +442,7 @@ keyset 分页。响应：
 | GET | `/v1/admin/boards` | 管理员 |
 | POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
 | GET | `/v1/posts/{id}` | 公开（返回 `can_edit` / `can_close`、时间线、任务与当前用户可执行动作） |
-| PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `board_slug`（匿名作者不能迁看板） |
+| PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `contact` / `board_slug`（匿名作者不能迁看板） |
 | DELETE | `/v1/posts/{id}` | 管理员；级联删除评论、投票与标签关联 |
 | PATCH | `/v1/posts/{id}/status` | 作者（仅关闭）/ 管理员 |
 | POST | `/v1/posts/{id}/task/accept` | 正文中被提及的登录用户；置为进行中并记录任务 |
