@@ -42,6 +42,7 @@ const title = ref('');
 const tags = ref<string[]>([]);
 const tagSuggestions = ref<TagSummary[]>([]);
 const nickname = ref('');
+const contact = ref('');
 const attachEnvironment = ref(true);
 const editorRef = ref<InstanceType<typeof PostEditor> | null>(null);
 const uploading = ref(false);
@@ -122,6 +123,7 @@ async function submit(): Promise<void> {
       title: trimmedTitle,
       content: content as JSONContent,
       anonymous_name: nickname.value.trim() || null,
+      contact: contact.value.trim() || null,
       environment: attachEnvironment.value ? collectEnvironment() : null,
       tags: tags.value,
     });
@@ -223,7 +225,21 @@ onMounted(() => {
 
         <div class="flex flex-col gap-2">
           <span class="font-semibold text-muted-foreground">正文</span>
-          <PostEditor ref="editorRef" @update:uploading="uploading = $event" />
+          <PostEditor
+            ref="editorRef"
+            placeholder="描述你的建议、复现步骤或期望结果…支持直接粘贴图片、插入视频"
+            @update:uploading="uploading = $event"
+          />
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <span class="font-semibold text-muted-foreground">联系方式（可选）</span>
+          <Input
+            v-model="contact"
+            type="text"
+            maxlength="200"
+            placeholder="办公电话、联系人等，只有管理员能看到"
+          />
         </div>
 
         <p

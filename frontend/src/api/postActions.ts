@@ -6,6 +6,8 @@ export interface PostUpdateInput {
   content?: import('@/types/content').JSONContent;
   tags?: string[];
   board_slug?: string;
+  /** 空串清空已填的联系方式；不传表示不改。 */
+  contact?: string;
 }
 
 export function updatePostStatus(id: string, status: PostStatus): Promise<PostDetail> {

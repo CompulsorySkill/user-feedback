@@ -31,6 +31,7 @@ const post = ref<PostDetail | null>(null);
 const loading = ref(true);
 const loadError = ref('');
 const title = ref('');
+const contact = ref('');
 const tags = ref<string[]>([]);
 const tagSuggestions = ref<TagSummary[]>([]);
 const boards = ref<Board[]>([]);
@@ -61,6 +62,8 @@ async function load(): Promise<void> {
     if (!auth.me) await auth.hydrate();
     post.value = await getPost(String(route.params.id ?? ''));
     title.value = post.value.title;
+    // 联系方式只对作者与管理员返回，非作者进来时就是空值。
+    contact.value = post.value.contact ?? '';
     tags.value = post.value.tags.map((tag) => tag.name);
     boardSlug.value = post.value.board.slug;
   } catch (err) {
@@ -106,6 +109,8 @@ async function submit(): Promise<void> {
       title: trimmedTitle,
       content,
       tags: tags.value,
+      // 总是提交，空串即清空（接口约定：不传 = 不改）。
+      contact: contact.value.trim(),
     };
     // 只在不同时提交，避免当前看板已转私有被服务端拒绝。
     if (boardSlug.value && boardSlug.value !== post.value.board.slug) {
@@ -185,7 +190,21 @@ onMounted(() => {
 
         <div class="field">
           <span class="field-label">正文</span>
-          <PostEditor ref="editorRef" :initial-content="post.content" />
+          <PostEditor
+            ref="editorRef"
+            :initial-content="post.content"
+            placeholder="描述你的建议、复现步骤或期望结果…支持直接粘贴图片、插入视频"
+          />
+        </div>
+
+        <div class="field">
+          <span class="field-label">联系方式（可选）</span>
+          <Input
+            v-model="contact"
+            type="text"
+            maxlength="200"
+            placeholder="办公电话、联系人等，只有管理员能看到"
+          />
         </div>
 
         <p v-if="error" class="inline-error">{{ error }}</p>

@@ -27,7 +27,8 @@ vi.mock('@/api/tags', () => ({ listBuiltinTags: mocks.listBuiltinTags }));
 vi.mock('@/api/auth', () => ({ getMe: mocks.getMe }));
 vi.mock('@/components/PostEditor.vue', () => ({
   default: {
-    template: '<div class="editor-stub" />',
+    props: ['placeholder'],
+    template: '<div class="editor-stub" :data-placeholder="placeholder" />',
     methods: {
       getJSON: () => ({ type: 'doc', content: [] }),
       isEmpty: () => false,
@@ -79,6 +80,7 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
     tags: [],
     board: { id: 1, slug: 'product', name: '功能需求' },
     content: { type: 'doc', content: [] },
+    contact: null,
     can_edit: true,
     can_close: true,
     ...overrides,
@@ -156,6 +158,52 @@ describe('EditPostView 所属板块', () => {
     expect(wrapper.find('form').exists()).toBe(true);
     expect(wrapper.get('[data-slot="select-trigger"]').attributes('disabled')).toBeDefined();
     expect(wrapper.text()).toContain('匿名发布的反馈不能迁移看板');
+    wrapper.unmount();
+  });
+
+  it('回填并提交联系方式', async () => {
+    mocks.getPost.mockResolvedValue(post({ contact: '办公电话 010-1234 5678' }));
+    const wrapper = mountView();
+    await flushPromises();
+
+    const input = wrapper.get<HTMLInputElement>(
+      'input[placeholder="办公电话、联系人等，只有管理员能看到"]',
+    );
+    expect(input.element.value).toBe('办公电话 010-1234 5678');
+
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mocks.updatePost).toHaveBeenCalledWith(
+      'post-1',
+      expect.objectContaining({ contact: '办公电话 010-1234 5678' }),
+    );
+    wrapper.unmount();
+  });
+
+  it('清空联系方式后提交空串', async () => {
+    mocks.getPost.mockResolvedValue(post({ contact: '办公电话 010-1234 5678' }));
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.get('input[placeholder="办公电话、联系人等，只有管理员能看到"]').setValue('  ');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mocks.updatePost).toHaveBeenCalledWith(
+      'post-1',
+      expect.objectContaining({ contact: '' }),
+    );
+    wrapper.unmount();
+  });
+
+  it('正文 placeholder 说明可以粘贴图片与插入视频', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const placeholder = wrapper.get('.editor-stub').attributes('data-placeholder') ?? '';
+    expect(placeholder).toContain('粘贴图片');
+    expect(placeholder).toContain('插入视频');
     wrapper.unmount();
   });
 

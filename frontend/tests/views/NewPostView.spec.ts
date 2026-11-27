@@ -26,7 +26,8 @@ vi.mock('@/api/boards', () => ({
 vi.mock('@/api/tags', () => ({ listBuiltinTags: mocks.listBuiltinTags }));
 vi.mock('@/components/PostEditor.vue', () => ({
   default: {
-    template: '<div class="editor-stub" />',
+    props: ['placeholder'],
+    template: '<div class="editor-stub" :data-placeholder="placeholder" />',
     methods: {
       getJSON: () => ({ type: 'doc', content: [] }),
       isEmpty: () => false,
@@ -151,6 +152,49 @@ describe('NewPostView 看板选择', () => {
 
     expect(mocks.createPost).toHaveBeenCalledWith('bugs', expect.objectContaining({}));
     expect(mocks.push).toHaveBeenCalledWith('/post/post-1');
+    wrapper.unmount();
+  });
+
+  it('正文 placeholder 说明可以粘贴图片与插入视频', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    const placeholder = wrapper.get('.editor-stub').attributes('data-placeholder') ?? '';
+    expect(placeholder).toContain('粘贴图片');
+    expect(placeholder).toContain('插入视频');
+    wrapper.unmount();
+  });
+
+  it('填写联系方式后随发布请求提交', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.find('input[maxlength="200"]').setValue('希望支持导出');
+    await wrapper
+      .find('input[placeholder="办公电话、联系人等，只有管理员能看到"]')
+      .setValue('  办公电话 010-1234 5678  ');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mocks.createPost).toHaveBeenCalledWith(
+      'product',
+      expect.objectContaining({ contact: '办公电话 010-1234 5678' }),
+    );
+    wrapper.unmount();
+  });
+
+  it('未填联系方式时提交 null', async () => {
+    const wrapper = mountView();
+    await flushPromises();
+
+    await wrapper.find('input[maxlength="200"]').setValue('希望支持导出');
+    await wrapper.find('form').trigger('submit');
+    await flushPromises();
+
+    expect(mocks.createPost).toHaveBeenCalledWith(
+      'product',
+      expect.objectContaining({ contact: null }),
+    );
     wrapper.unmount();
   });
 

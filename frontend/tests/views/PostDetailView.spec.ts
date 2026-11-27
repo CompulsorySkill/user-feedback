@@ -54,6 +54,7 @@ function detail(overrides: Partial<PostDetail> = {}): PostDetail {
     tags: [],
     content: { type: 'doc', content: [] },
     environment: null,
+    contact: null,
     can_edit: false,
     can_close: false,
     timeline: [],
@@ -143,6 +144,21 @@ describe('PostDetailView 同看板侧栏', () => {
     const wrapper = await mountView();
 
     expect(wrapper.find('a[data-to="/post/post-2/edit"]').exists()).toBe(false);
+  });
+
+  it('有联系方式时渲染纯文本卡片', async () => {
+    mocks.getPost.mockResolvedValue(detail({ contact: '办公电话 010-1234 5678' }));
+    const wrapper = await mountView();
+
+    expect(wrapper.text()).toContain('联系方式');
+    expect(wrapper.text()).toContain('办公电话 010-1234 5678');
+  });
+
+  it('没有联系方式时不渲染该卡片', async () => {
+    mocks.getPost.mockResolvedValue(detail({ contact: null }));
+    const wrapper = await mountView();
+
+    expect(wrapper.text()).not.toContain('联系方式');
   });
 
   it('看板只有这一条反馈时显示空态', async () => {

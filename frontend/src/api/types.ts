@@ -97,6 +97,11 @@ export interface PostDetail extends PostSummary {
   board: BoardRef;
   content: import('@/types/content').JSONContent;
   environment: ClientEnvironment | null;
+  /**
+   * 可选的联系方式。服务端只在查看者是作者本人（含匿名 cookie 持有者）
+   * 或管理员时返回，其他人恒为 null——字段有值即代表「我能看」。
+   */
+  contact: string | null;
   /** 服务端算好的能力位：前端只用于入口显隐，权限判定仍以接口为准。 */
   can_edit: boolean;
   can_close: boolean;
@@ -262,6 +267,8 @@ export interface PostCreateInput {
   title: string;
   content: import('@/types/content').JSONContent;
   anonymous_name?: string | null;
+  /** 办公电话 / 联系人等，无格式要求；仅作者与管理员可见。 */
+  contact?: string | null;
   environment?: ClientEnvironment | null;
   tags?: string[];
 }

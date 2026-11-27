@@ -174,6 +174,15 @@ watch(() => route.params.id, load, { immediate: true });
               <RichTextRenderer :node="post.content" />
             </section>
 
+            <!-- 联系方式：服务端只对作者与管理员返回，有值即代表当前身份可读。 -->
+            <section
+              v-if="post.contact"
+              class="mt-6 rounded-lg border border-border bg-secondary px-4 py-3"
+            >
+              <p class="font-semibold text-muted-foreground">联系方式</p>
+              <p class="mt-1 break-words whitespace-pre-line text-foreground">{{ post.contact }}</p>
+            </section>
+
             <section v-if="post.references.length" class="changelog-attachments">
               <h2>引用的反馈</h2>
               <RouterLink
