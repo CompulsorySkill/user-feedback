@@ -247,12 +247,10 @@ async def test_public_tag_counts_are_scoped_by_board(
     assert await counts(board="product") == {"Bug": 1, "UI": 1}
     assert await counts(board="mobile") == {"Bug": 1, "UI": 0}
 
-    # 未公开看板的使用不计入公开计数（也不应泄露其帖子量）。
-    private_board = insert_board(
-        sqlite_conn, slug="internal", name="内部", is_public=False
-    )
-    private_post = insert_post(
-        sqlite_conn, board_id=private_board, title="内部帖", created_at=BASE
+    # 已无「非公开看板」，其他看板的使用照常计入。
+    other_board = insert_board(sqlite_conn, slug="internal", name="内部")
+    other_post = insert_post(
+        sqlite_conn, board_id=other_board, title="其他看板帖", created_at=BASE
     )
     sqlite_conn.execute(
         "INSERT INTO tags (name, normalized, is_builtin) VALUES ('内部', '内部', 0)"
@@ -262,11 +260,11 @@ async def test_public_tag_counts_are_scoped_by_board(
     ).fetchone()[0]
     sqlite_conn.execute(
         "INSERT INTO post_tags (post_id, tag_id, created_at) VALUES (?, ?, ?)",
-        (private_post, tag_id, sqlite_timestamp(BASE)),
+        (other_post, tag_id, sqlite_timestamp(BASE)),
     )
     sqlite_conn.commit()
 
-    assert (await counts())["内部"] == 0
+    assert (await counts())["内部"] == 1
     assert (await counts(board="product"))["内部"] == 0
 
 

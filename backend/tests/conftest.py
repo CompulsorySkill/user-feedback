@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
 from datetime import datetime
@@ -136,22 +137,14 @@ def insert_board(
     *,
     slug: str = "product",
     name: str = "功能建议",
-    is_public: bool = True,
-    allow_guest_posting: bool = True,
-    allow_guest_voting: bool = True,
+    permissions: dict[str, str] | None = None,
 ) -> int:
+    """插入一个看板。`permissions` 只传要改的能力，其余默认 anonymous。"""
+    values = {"post": "anonymous", "vote": "anonymous", "comment": "anonymous"}
+    values.update(permissions or {})
     cursor = conn.execute(
-        "INSERT INTO boards (slug, name, description, is_public,"
-        " allow_guest_posting, allow_guest_voting)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (
-            slug,
-            name,
-            None,
-            1 if is_public else 0,
-            1 if allow_guest_posting else 0,
-            1 if allow_guest_voting else 0,
-        ),
+        "INSERT INTO boards (slug, name, description, permissions) VALUES (?, ?, ?, ?)",
+        (slug, name, None, json.dumps(values)),
     )
     conn.commit()
     return int(cursor.lastrowid)

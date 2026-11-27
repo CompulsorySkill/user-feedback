@@ -47,7 +47,7 @@ async def login(client: AsyncClient, email: str) -> None:
 
 def seed_two_boards(conn) -> tuple[int, int]:
     product = insert_board(conn, slug="product", name="功能建议")
-    internal = insert_board(conn, slug="internal", name="内部", is_public=False)
+    internal = insert_board(conn, slug="internal", name="内部")
     insert_post(
         conn,
         board_id=product,
@@ -64,27 +64,32 @@ def seed_two_boards(conn) -> tuple[int, int]:
         status="planned",
         vote_count=9,
     )
-    insert_post(
-        conn,
-        board_id=internal,
-        title="内部反馈",
-        created_at=BASE + timedelta(minutes=2),
-    )
     return product, internal
 
 
-async def test_all_posts_aggregates_public_boards(
+async def test_all_posts_aggregates_every_board(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    seed_two_boards(sqlite_conn)
+    product, internal = seed_two_boards(sqlite_conn)
+    insert_post(
+        sqlite_conn,
+        board_id=internal,
+        title="另一个看板的反馈",
+        created_at=BASE + timedelta(minutes=2),
+    )
 
     response = await client.get("/api/v1/posts")
 
     assert response.status_code == 200
     body = response.json()
-    assert [item["title"] for item in body["items"]] == ["已计划反馈", "公开反馈"]
-    assert {item["board_name"] for item in body["items"]} == {"功能建议"}
-    assert all(item["board_slug"] == "product" for item in body["items"])
+    # 没有「非公开看板」：所有看板的反馈都进聚合列表。
+    assert [item["title"] for item in body["items"]] == [
+        "另一个看板的反馈",
+        "已计划反馈",
+        "公开反馈",
+    ]
+    assert {item["board_name"] for item in body["items"]} == {"功能建议", "内部"}
+    assert product != internal
 
 
 async def test_all_posts_filters_and_sort(client: AsyncClient, sqlite_conn) -> None:
@@ -156,8 +161,7 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
             "slug": "New-Board",
             "name": "  新看板  ",
             "description": "  说明  ",
-            "is_public": False,
-            "allow_guest_posting": False,
+            "permissions": {"vote": "user", "comment": "admin"},
         },
     )
     assert created.status_code == 201
@@ -165,9 +169,15 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
     assert body["slug"] == "new-board"
     assert body["name"] == "新看板"
     assert body["description"] == "说明"
-    assert body["is_public"] is False
-    assert body["allow_guest_posting"] is False
-    assert body["allow_guest_voting"] is True
+    # 能力位是按管理员身份算的，所以恒为 true，与阈值无关。
+    assert body["permissions"] == {
+        "post": "anonymous",
+        "vote": "user",
+        "comment": "admin",
+    }
+    assert body["can_post"] is True
+    assert body["can_vote"] is True
+    assert body["can_comment"] is True
     assert body["post_count"] == 0
 
     listed = await client.get("/api/v1/admin/boards")
@@ -179,14 +189,19 @@ async def test_admin_board_lifecycle(client: AsyncClient, sqlite_conn) -> None:
             "slug": "renamed",
             "name": "改名后",
             "description": None,
-            "is_public": True,
+            "permissions": {"post": "user"},
         },
     )
     assert updated.status_code == 200
     assert updated.json()["slug"] == "renamed"
     assert updated.json()["name"] == "改名后"
     assert updated.json()["description"] is None
-    assert updated.json()["is_public"] is True
+    # 只改传入的能力，其余保持原阈值。
+    assert updated.json()["permissions"] == {
+        "post": "user",
+        "vote": "user",
+        "comment": "admin",
+    }
 
     public = await client.get("/api/v1/boards/renamed")
     assert public.status_code == 200

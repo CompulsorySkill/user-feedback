@@ -127,7 +127,7 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | 方法 | 路径 | 说明 |
 |---|---|---|
 | GET | `/api/health` | 健康检查（含数据库探活） |
-| GET | `/api/v1/boards` | 公开看板列表（含反馈数） |
+| GET | `/api/v1/boards` | 看板列表（含反馈数、每个能力的角色阈值与当前身份的能力位） |
 | GET | `/api/v1/boards/{slug}` | 看板详情 |
 | GET | `/api/v1/boards/{slug}/posts?limit=&cursor=` | 看板内反馈列表，keyset 分页；支持 `status=`、`sort=recent\|top`、`q=` 标题/摘要搜索、重复 `tag=` 标签筛选（OR） |
 | POST | `/api/v1/boards/{slug}/posts` | 发布反馈（`201`，匿名或登录）；可带自定义昵称、浏览器环境信息与标签（≤5 个） |
@@ -137,11 +137,11 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | GET | `/api/v1/admin/tags` | 全部标签（管理员） |
 | POST | `/api/v1/admin/tags` | 新增内置标签（管理员） |
 | DELETE | `/api/v1/admin/tags/{id}` | 删除标签并从所有反馈移除（管理员） |
-| GET | `/api/v1/posts?limit=&cursor=` | 全部公开看板的反馈聚合列表；支持 `board=`、`status=`、`sort=`、`q=`、重复 `tag=` |
+| GET | `/api/v1/posts?limit=&cursor=` | 全部看板的反馈聚合列表；支持 `board=`、`status=`、`sort=`、`q=`、重复 `tag=` |
 | GET | `/api/v1/admin/audit-logs?limit=&before_id=&action=` | 管理操作审计日志（管理员，按 id 倒序） |
 | GET | `/api/v1/admin/users?limit=&before_id=&q=&role=` | 用户目录（管理员，只读；账号由 SSO 首登创建） |
 | POST | `/api/v1/admin/uploads/cleanup?dry_run=&grace_hours=` | 清理超期未引用上传对象（管理员，可预演） |
-| GET | `/api/v1/admin/boards` | 看板列表（管理员，含未公开） |
+| GET | `/api/v1/admin/boards` | 看板列表（管理员；与公开接口同一集合） |
 | POST / PATCH / DELETE | `/api/v1/admin/boards[/{id}]` | 新建 / 修改 / 删除看板（管理员；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除） |
 | GET | `/api/v1/posts/{id}` | 反馈详情（含 Tiptap JSON、看板、`can_edit` / `can_close`、时间线；`contact` 仅作者与管理员可见） |
 | PATCH | `/api/v1/posts/{id}` | 编辑反馈 / 标签 / 联系方式（登录作者、匿名 cookie 持有者、管理员；关闭态仅管理员） |

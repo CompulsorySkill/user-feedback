@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request, Response
 from fastapi import status as http_status
 
-from app.api.deps import AdminUserDep, AuditServiceDep, BoardServiceDep
+from app.api.deps import AdminUserDep, AuditServiceDep, BoardServiceDep, IdentityDep
 from app.schemas.board import (
     BoardCreateRequest,
     BoardSummary,
@@ -18,9 +18,10 @@ router = APIRouter(prefix="/admin/boards", tags=["admin"])
 
 @router.get("", response_model=list[BoardSummary], summary="看板列表（管理员）")
 async def list_boards(
-    admin: AdminUserDep, service: BoardServiceDep
+    admin: AdminUserDep, service: BoardServiceDep, identity: IdentityDep
 ) -> list[BoardSummary]:
-    return await service.list_all()
+    # 与公开接口返回同一集合（已无「非公开看板」），保留独立路径给管理界面。
+    return await service.list(identity)
 
 
 @router.post(
@@ -42,7 +43,11 @@ async def create_board(
         actor=admin,
         target_type="board",
         target_id=board.id,
-        detail={"slug": board.slug, "name": board.name, "is_public": board.is_public},
+        detail={
+            "slug": board.slug,
+            "name": board.name,
+            "permissions": board.permissions.model_dump(),
+        },
         ip=request_ip(request),
     )
     return board

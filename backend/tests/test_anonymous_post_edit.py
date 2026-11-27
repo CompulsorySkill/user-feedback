@@ -200,12 +200,15 @@ async def test_edit_without_changes_records_no_event(
     assert [event["event_type"] for event in response.json()["timeline"]] == ["created"]
 
 
-async def test_anonymous_author_keeps_edit_right_after_guest_posting_disabled(
+async def test_anonymous_author_keeps_edit_right_after_posting_locked(
     client: AsyncClient, sqlite_conn
 ) -> None:
     insert_board(sqlite_conn)
     created = await anonymous_post(client)
-    sqlite_conn.execute("UPDATE boards SET allow_guest_posting = 0")
+    sqlite_conn.execute(
+        "UPDATE boards SET permissions = ?",
+        ('{"post": "user", "vote": "anonymous", "comment": "anonymous"}',),
+    )
     sqlite_conn.commit()
 
     response = await client.patch(

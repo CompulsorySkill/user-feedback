@@ -26,7 +26,6 @@ class PostRepository:
             select(Post, Board.slug, Board.name, User.display_name)
             .join(Board, Board.id == Post.board_id)
             .outerjoin(User, User.id == Post.author_id)
-            .where(Board.is_public.is_(True))
         )
 
     async def _list(
@@ -154,14 +153,14 @@ class PostRepository:
     async def author_facets(
         self, *, board_slug: str | None = None
     ) -> list[tuple[str, int]]:
-        """筛选器候选：登录作者显示名与匿名昵称合并计数，只统计公开看板。"""
+        """筛选器候选：登录作者显示名与匿名昵称合并计数。"""
         name = func.coalesce(User.display_name, Post.anonymous_name)
         stmt = (
             select(name, func.count())
             .select_from(Post)
             .join(Board, Board.id == Post.board_id)
             .outerjoin(User, User.id == Post.author_id)
-            .where(Board.is_public.is_(True), name.is_not(None))
+            .where(name.is_not(None))
             .group_by(name)
             .order_by(func.count().desc(), name)
         )
@@ -176,7 +175,7 @@ class PostRepository:
             select(Post, Board, User.display_name)
             .join(Board, Board.id == Post.board_id)
             .outerjoin(User, User.id == Post.author_id)
-            .where(Post.id == post_id, Board.is_public.is_(True))
+            .where(Post.id == post_id)
         )
         row = (await self.session.execute(stmt)).first()
         if row is None:
@@ -185,13 +184,13 @@ class PostRepository:
         return post, board, author_name
 
     async def titles_for_ids(self, ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """引用列表用：只返回仍存在且在看板公开的反馈标题。"""
+        """引用列表用：只返回仍存在的反馈标题。"""
         if not ids:
             return {}
         stmt = (
             select(Post.id, Post.title)
             .join(Board, Board.id == Post.board_id)
-            .where(Post.id.in_(ids), Board.is_public.is_(True))
+            .where(Post.id.in_(ids))
         )
         return {row[0]: row[1] for row in (await self.session.execute(stmt)).all()}
 

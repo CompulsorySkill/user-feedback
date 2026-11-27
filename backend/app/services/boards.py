@@ -1,29 +1,43 @@
-"""看板业务规则：公开读 + 管理员增删改。"""
+"""看板业务规则：读 + 管理员增删改。"""
 
 from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppException
+from app.core.identity import Identity
 from app.models import Board
+from app.models.board import BOARD_CAPABILITIES, DEFAULT_BOARD_PERMISSIONS
 from app.repositories.boards import BoardRepository
 from app.schemas.board import (
     BoardCreateRequest,
+    BoardPermissions,
     BoardSummary,
     BoardUpdateRequest,
 )
+from app.services.board_access import (
+    board_capabilities,
+    identity_role,
+    required_role,
+)
 
 
-def _summary(board: Board, post_count: int) -> BoardSummary:
+def _summary(board: Board, post_count: int, role: str | None) -> BoardSummary:
+    capabilities = board_capabilities(board, role)
     return BoardSummary(
         id=board.id,
         slug=board.slug,
         name=board.name,
         description=board.description,
-        is_public=board.is_public,
-        allow_guest_posting=board.allow_guest_posting,
-        allow_guest_voting=board.allow_guest_voting,
-        allow_guest_commenting=board.allow_guest_commenting,
+        permissions=BoardPermissions(
+            **{
+                capability: required_role(board, capability)
+                for capability in BOARD_CAPABILITIES
+            }  # type: ignore[arg-type]
+        ),
+        can_post=capabilities["post"],
+        can_vote=capabilities["vote"],
+        can_comment=capabilities["comment"],
         post_count=post_count,
         created_at=board.created_at,
     )
@@ -34,21 +48,18 @@ class BoardService:
         self.session = session
         self.boards = boards
 
-    async def list_public(self) -> list[BoardSummary]:
-        rows = await self.boards.list_public()
-        return [_summary(board, post_count) for board, post_count in rows]
+    async def list(self, identity: Identity) -> list[BoardSummary]:
+        rows = await self.boards.list_with_counts()
+        role = identity_role(identity)
+        return [_summary(board, post_count, role) for board, post_count in rows]
 
-    async def list_all(self) -> list[BoardSummary]:
-        rows = await self.boards.list_all()
-        return [_summary(board, post_count) for board, post_count in rows]
-
-    async def get_by_slug(self, slug: str) -> BoardSummary:
-        board = await self.boards.get_public_by_slug(slug)
+    async def get_by_slug(self, slug: str, identity: Identity) -> BoardSummary:
+        board = await self.boards.get_by_slug(slug)
         if board is None:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
 
         post_count = await self.boards.count_posts(board.id)
-        return _summary(board, post_count)
+        return _summary(board, post_count, identity_role(identity))
 
     async def create(self, payload: BoardCreateRequest) -> BoardSummary:
         if await self.boards.get_by_slug(payload.slug) is not None:
@@ -60,15 +71,12 @@ class BoardService:
             slug=payload.slug,
             name=payload.name,
             description=payload.description,
-            is_public=payload.is_public,
-            allow_guest_posting=payload.allow_guest_posting,
-            allow_guest_voting=payload.allow_guest_voting,
-            allow_guest_commenting=payload.allow_guest_commenting,
+            permissions=payload.permissions.model_dump(),
         )
         self.boards.add(board)
         await self.session.commit()
         await self.session.refresh(board)
-        return _summary(board, 0)
+        return _summary(board, 0, "admin")
 
     async def update(self, board_id: int, payload: BoardUpdateRequest) -> BoardSummary:
         board = await self.boards.get_by_id(board_id)
@@ -86,18 +94,15 @@ class BoardService:
             board.name = payload.name
         if "description" in payload.model_fields_set:
             board.description = payload.description
-        if payload.is_public is not None:
-            board.is_public = payload.is_public
-        if payload.allow_guest_posting is not None:
-            board.allow_guest_posting = payload.allow_guest_posting
-        if payload.allow_guest_voting is not None:
-            board.allow_guest_voting = payload.allow_guest_voting
-        if payload.allow_guest_commenting is not None:
-            board.allow_guest_commenting = payload.allow_guest_commenting
+        if payload.permissions is not None:
+            # 合并而不是替换：只改传入的能力，其余保持原阈值。
+            merged = dict(board.permissions or DEFAULT_BOARD_PERMISSIONS)
+            merged.update(payload.permissions.model_dump(exclude_none=True))
+            board.permissions = merged
 
         await self.session.commit()
         post_count = await self.boards.count_posts(board.id)
-        return _summary(board, post_count)
+        return _summary(board, post_count, "admin")
 
     async def delete(self, board_id: int, *, force: bool = False) -> None:
         board = await self.boards.get_by_id(board_id)

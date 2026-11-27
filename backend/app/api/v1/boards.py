@@ -43,14 +43,18 @@ TagQuery = Annotated[
 ]
 
 
-@router.get("", response_model=list[BoardSummary], summary="公开看板列表")
-async def list_boards(service: BoardServiceDep) -> list[BoardSummary]:
-    return await service.list_public()
+@router.get("", response_model=list[BoardSummary], summary="看板列表")
+async def list_boards(
+    service: BoardServiceDep, identity: IdentityDep
+) -> list[BoardSummary]:
+    return await service.list(identity)
 
 
 @router.get("/{slug}", response_model=BoardSummary, summary="看板详情")
-async def get_board(slug: str, service: BoardServiceDep) -> BoardSummary:
-    return await service.get_by_slug(slug)
+async def get_board(
+    slug: str, service: BoardServiceDep, identity: IdentityDep
+) -> BoardSummary:
+    return await service.get_by_slug(slug, identity)
 
 
 @router.get(

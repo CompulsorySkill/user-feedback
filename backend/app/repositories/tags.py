@@ -18,10 +18,9 @@ class TagRepository:
         self,
         *,
         board_slug: str | None = None,
-        public_only: bool = True,
         builtin_only: bool = False,
     ):
-        """返回标签及其帖子数；计数可按看板限定，并默认只统计公开看板。"""
+        """返回标签及其帖子数；计数可按看板限定。"""
         counts = (
             select(PostTag.tag_id, func.count(PostTag.post_id).label("count"))
             .join(Post, Post.id == PostTag.post_id)
@@ -30,8 +29,6 @@ class TagRepository:
         )
         if board_slug is not None:
             counts = counts.where(Board.slug == board_slug)
-        if public_only:
-            counts = counts.where(Board.is_public.is_(True))
         counted = counts.subquery()
 
         stmt = (
@@ -55,11 +52,8 @@ class TagRepository:
         self,
         *,
         board_slug: str | None = None,
-        public_only: bool = True,
     ) -> list[tuple[Tag, int]]:
-        rows = await self.session.execute(
-            self._with_counts(board_slug=board_slug, public_only=public_only)
-        )
+        rows = await self.session.execute(self._with_counts(board_slug=board_slug))
         return [(tag, count) for tag, count in rows.all()]
 
     async def get_by_normalized(self, normalized: str) -> Tag | None:

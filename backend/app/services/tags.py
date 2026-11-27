@@ -93,7 +93,7 @@ class TagService:
         return [_summary(tag, count) for tag, count in rows]
 
     async def list_admin(self) -> list[TagSummary]:
-        rows = await self.tags.list_all(public_only=False)
+        rows = await self.tags.list_all()
         return [_summary(tag, count) for tag, count in rows]
 
     async def create_builtin(

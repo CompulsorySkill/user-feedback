@@ -22,11 +22,9 @@ BASE = datetime(2026, 1, 1, 12, 0, 0)
 # --------------------------------------------------------------------------- #
 
 
-async def test_list_boards_only_public_with_counts(
-    client: AsyncClient, sqlite_conn
-) -> None:
+async def test_list_boards_with_counts(client: AsyncClient, sqlite_conn) -> None:
     product_id = insert_board(sqlite_conn, slug="product", name="功能建议")
-    insert_board(sqlite_conn, slug="internal", name="内部看板", is_public=False)
+    insert_board(sqlite_conn, slug="internal", name="内部看板")
     insert_post(sqlite_conn, board_id=product_id, title="a", created_at=BASE)
     insert_post(sqlite_conn, board_id=product_id, title="b", created_at=BASE)
 
@@ -34,22 +32,28 @@ async def test_list_boards_only_public_with_counts(
 
     assert response.status_code == 200
     boards = response.json()
-    assert [board["slug"] for board in boards] == ["product"]
+    # 已没有「非公开看板」概念，所有看板都在列表里。
+    assert [board["slug"] for board in boards] == ["product", "internal"]
     assert boards[0]["post_count"] == 2
     assert boards[0]["created_at"].endswith("+00:00")
+    assert boards[0]["permissions"] == {
+        "post": "anonymous",
+        "vote": "anonymous",
+        "comment": "anonymous",
+    }
 
 
-async def test_board_detail_unknown_or_private_returns_404(
+async def test_board_detail_unknown_returns_404(
     client: AsyncClient, sqlite_conn
 ) -> None:
-    insert_board(sqlite_conn, slug="internal", name="内部看板", is_public=False)
+    insert_board(sqlite_conn, slug="internal", name="内部看板")
 
-    private = await client.get("/api/v1/boards/internal")
+    found = await client.get("/api/v1/boards/internal")
     missing = await client.get("/api/v1/boards/nope")
 
-    assert private.status_code == 404
-    assert private.json()["code"] == "BOARD_NOT_FOUND"
+    assert found.status_code == 200
     assert missing.status_code == 404
+    assert missing.json()["code"] == "BOARD_NOT_FOUND"
 
 
 async def test_board_post_list_unknown_board_returns_404(client: AsyncClient) -> None:
@@ -234,14 +238,12 @@ async def test_post_detail_lists_referenced_posts_in_content_order(
     client: AsyncClient, sqlite_conn
 ) -> None:
     board_id = insert_board(sqlite_conn)
-    private_board = insert_board(
-        sqlite_conn, slug="internal", name="内部", is_public=False
-    )
+    other_board = insert_board(sqlite_conn, slug="internal", name="内部")
     kept_id = insert_post(
         sqlite_conn, board_id=board_id, title="旧标题", created_at=BASE
     )
-    hidden_id = insert_post(
-        sqlite_conn, board_id=private_board, title="非公开看板", created_at=BASE
+    other_id = insert_post(
+        sqlite_conn, board_id=other_board, title="另一看板", created_at=BASE
     )
 
     def ref(post_id: str, title: str) -> dict:
@@ -253,7 +255,7 @@ async def test_post_detail_lists_referenced_posts_in_content_order(
     content = {
         "type": "doc",
         "content": [
-            {"type": "paragraph", "content": [ref(hidden_id, "非公开看板")]},
+            {"type": "paragraph", "content": [ref(other_id, "另一看板")]},
             {"type": "paragraph", "content": [ref(kept_id, "旧标题")]},
             {"type": "paragraph", "content": [ref(kept_id, "旧标题")]},
             {
@@ -275,9 +277,10 @@ async def test_post_detail_lists_referenced_posts_in_content_order(
     response = await client.get(f"/api/v1/posts/{post_id}")
 
     assert response.status_code == 200
-    # 只留仍存在且看板公开的，去重，标题取库里最新值
+    # 只留仍存在的，去重，标题取库里最新值
     assert response.json()["references"] == [
-        {"id": str(uuid.UUID(kept_id)), "title": "旧标题"}
+        {"id": str(uuid.UUID(other_id)), "title": "另一看板"},
+        {"id": str(uuid.UUID(kept_id)), "title": "旧标题"},
     ]
 
 
@@ -288,15 +291,14 @@ async def test_post_detail_unknown_returns_404(client: AsyncClient) -> None:
     assert response.json()["code"] == "POST_NOT_FOUND"
 
 
-async def test_post_in_private_board_returns_404(
-    client: AsyncClient, sqlite_conn
-) -> None:
-    board_id = insert_board(sqlite_conn, slug="internal", name="内部", is_public=False)
+async def test_post_in_any_board_is_readable(client: AsyncClient, sqlite_conn) -> None:
+    board_id = insert_board(sqlite_conn, slug="internal", name="内部")
     post_id = insert_post(sqlite_conn, board_id=board_id, title="机密", created_at=BASE)
 
     response = await client.get(f"/api/v1/posts/{post_id}")
 
-    assert response.status_code == 404
+    assert response.status_code == 200
+    assert response.json()["title"] == "机密"
 
 
 # --------------------------------------------------------------------------- #

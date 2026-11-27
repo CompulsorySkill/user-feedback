@@ -19,6 +19,7 @@ from app.repositories.comments import CommentRepository
 from app.repositories.posts import PostRepository
 from app.repositories.uploads import UploadRepository
 from app.schemas.comment import CommentCreateRequest, CommentItem, CommentList
+from app.services.board_access import ensure_board_allows
 from app.services.mentions import MentionService
 from app.services.rich_text import collect_media_keys, content_text, validate_rich_text
 
@@ -81,14 +82,9 @@ class CommentService:
         post, board = await self._post(post_id)
         if post.status == "closed":
             raise AppException(403, code="POST_CLOSED", detail="反馈已关闭，不能评论")
-        if isinstance(identity, AnonymousIdentity) and not board.allow_guest_commenting:
-            raise AppException(
-                403,
-                code="GUEST_COMMENTING_DISABLED",
-                detail="该看板仅允许登录用户评论",
-            )
         if identity is None:
             raise AppException(403, code="IDENTITY_REQUIRED", detail="缺少身份")
+        ensure_board_allows(board, "comment", identity)
 
         await enforce_rate_limit(
             self.session, identity_key=identity.key, action="comment"

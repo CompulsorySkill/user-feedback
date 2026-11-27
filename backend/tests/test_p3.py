@@ -503,19 +503,17 @@ async def test_comment_rejected_when_post_closed_or_guest_disabled(
     assert (await _comment(client, closed_post, "关门了")).status_code == 403
 
     disabled_board = insert_board(
-        sqlite_conn, slug="login-only", name="仅登录", allow_guest_posting=False
+        sqlite_conn,
+        slug="login-only",
+        name="仅登录",
+        permissions={"post": "user", "comment": "user"},
     )
-    # 该看板 allow_guest_commenting 仍为默认 True，先单独改为 False
-    sqlite_conn.execute(
-        "UPDATE boards SET allow_guest_commenting=0 WHERE id=?", (disabled_board,)
-    )
-    sqlite_conn.commit()
     post_id = insert_post(
         sqlite_conn, board_id=disabled_board, title="仅登录评论", created_at=BASE
     )
     response = await _comment(client, post_id, "匿名评论")
     assert response.status_code == 403
-    assert response.json()["code"] == "GUEST_COMMENTING_DISABLED"
+    assert response.json()["code"] == "ANONYMOUS_COMMENTING_DISABLED"
 
 
 async def test_comment_rate_limit(client: AsyncClient, sqlite_conn) -> None:

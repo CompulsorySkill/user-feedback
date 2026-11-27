@@ -20,20 +20,10 @@ class BoardRepository:
             .order_by(Board.created_at.asc(), Board.id.asc())
         )
 
-    async def list_public(self) -> list[tuple[Board, int]]:
-        """公开看板 + 已发布内容量（P1 读路径按公开性过滤）。"""
-        stmt = self._with_counts().where(Board.is_public.is_(True))
-        rows = await self.session.execute(stmt)
-        return [(board, count) for board, count in rows.all()]
-
-    async def list_all(self) -> list[tuple[Board, int]]:
-        """管理员视图：包含未公开看板。"""
+    async def list_with_counts(self) -> list[tuple[Board, int]]:
+        """全部看板 + 已发布内容量。没有「非公开看板」概念，所有看板可读。"""
         rows = await self.session.execute(self._with_counts())
         return [(board, count) for board, count in rows.all()]
-
-    async def get_public_by_slug(self, slug: str) -> Board | None:
-        stmt = select(Board).where(Board.slug == slug, Board.is_public.is_(True))
-        return await self.session.scalar(stmt)
 
     async def get_by_slug(self, slug: str) -> Board | None:
         return await self.session.scalar(select(Board).where(Board.slug == slug))

@@ -44,6 +44,11 @@ from app.schemas.post import (
     PostTimelineEvent,
     PostUpdateRequest,
 )
+from app.services.board_access import (
+    board_capabilities,
+    ensure_board_allows,
+    identity_role,
+)
 from app.services.mentions import MentionService
 from app.services.rich_text import (
     collect_media_keys,
@@ -223,7 +228,7 @@ class PostService:
         query: str | None = None,
         tags: list[str] | None = None,
     ) -> Page[PostSummary]:
-        board = await self.boards.get_public_by_slug(slug)
+        board = await self.boards.get_by_slug(slug)
         if board is None:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
         tag_normalized = normalize_tag_filter(tags)
@@ -256,9 +261,9 @@ class PostService:
         board_slug: str | None = None,
         tags: list[str] | None = None,
     ) -> Page[PostSummary]:
-        """全部公开看板的反馈汇总，供根页面使用。"""
+        """全部看板的反馈汇总，供根页面使用。"""
         if board_slug:
-            board = await self.boards.get_public_by_slug(board_slug)
+            board = await self.boards.get_by_slug(board_slug)
             if board is None:
                 raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
         tag_normalized = normalize_tag_filter(tags)
@@ -290,6 +295,7 @@ class PostService:
 
         post, board, author_name = row
         viewer_id = viewer.user.id if isinstance(viewer, AuthenticatedUser) else None
+        boards_caps = board_capabilities(board, identity_role(viewer))
         events = await self.timeline.list_events(post.id)
         task = await self.timeline.get_task(post.id)
         mentioned_ids = await self._task_mentioned_user_ids(post.id)
@@ -313,6 +319,8 @@ class PostService:
             contact=_visible_contact(post, viewer),
             can_edit=_can_edit(post, viewer),
             can_close=_can_close(post, viewer),
+            can_vote=boards_caps["vote"],
+            can_comment=boards_caps["comment"],
             timeline=[
                 PostTimelineEvent(
                     id=event.id,
@@ -370,17 +378,12 @@ class PostService:
     ) -> PostDetail:
         if identity is None:
             raise AppException(403, code="IDENTITY_REQUIRED", detail="缺少身份")
-        board = await self.boards.get_public_by_slug(slug)
+        board = await self.boards.get_by_slug(slug)
         if board is None:
             raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
 
         authenticated = isinstance(identity, AuthenticatedUser)
-        if not authenticated and not board.allow_guest_posting:
-            raise AppException(
-                403,
-                code="GUEST_POSTING_DISABLED",
-                detail="该看板仅允许登录用户发布",
-            )
+        ensure_board_allows(board, "post", identity)
 
         await enforce_rate_limit(self.session, identity_key=identity.key, action="post")
         excerpt = await validate_rich_text(
@@ -593,7 +596,7 @@ class PostService:
 
         changed = False
         if payload.board_slug is not None:
-            board = await self.boards.get_public_by_slug(payload.board_slug)
+            board = await self.boards.get_by_slug(payload.board_slug)
             if board is None:
                 raise AppException(
                     404, code="BOARD_NOT_FOUND", detail="看板不存在或未公开"

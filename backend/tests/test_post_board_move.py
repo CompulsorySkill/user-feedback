@@ -71,30 +71,32 @@ async def test_author_can_move_post_to_another_board(
     assert (await client.get("/api/v1/boards/product/posts")).json()["items"] == []
 
 
-async def test_move_rejects_unknown_or_private_board(
+async def test_move_accepts_any_existing_board(
     client: AsyncClient, sqlite_conn
 ) -> None:
     insert_board(sqlite_conn, slug="product")
-    insert_board(sqlite_conn, slug="secret", is_public=False)
+    insert_board(sqlite_conn, slug="secret")
     await login(client, "alice@example.com")
     created = await client.post(
         "/api/v1/boards/product/posts", json={"title": "标题", "content": doc()}
     )
     post_id = created.json()["id"]
 
-    hidden = await client.patch(
+    # 已无「非公开看板」，任何存在的看板都可以作为迁移目标。
+    moved = await client.patch(
         f"/api/v1/posts/{post_id}", json={"board_slug": "secret"}
     )
-    assert hidden.status_code == 404
-    assert hidden.json()["code"] == "BOARD_NOT_FOUND"
+    assert moved.status_code == 200
+    assert moved.json()["board_slug"] == "secret"
 
     missing = await client.patch(
         f"/api/v1/posts/{post_id}", json={"board_slug": "nope"}
     )
     assert missing.status_code == 404
+    assert missing.json()["code"] == "BOARD_NOT_FOUND"
     assert (await client.get(f"/api/v1/posts/{post_id}")).json()[
         "board_slug"
-    ] == "product"
+    ] == "secret"
 
 
 async def test_omitting_board_slug_keeps_current_board(

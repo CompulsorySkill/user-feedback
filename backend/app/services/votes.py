@@ -15,6 +15,7 @@ from app.models import Board, Post
 from app.repositories.posts import PostRepository
 from app.repositories.votes import VoteRepository
 from app.schemas.vote import VoteResponse
+from app.services.board_access import ensure_board_allows
 
 
 class VoteService:
@@ -42,17 +43,13 @@ class VoteService:
         if post.status == "closed":
             raise AppException(403, code="POST_CLOSED", detail="反馈已关闭，不能投票")
 
+        ensure_board_allows(board, "vote", identity)
+
         user_id: int | None = None
         anonymous_token: str | None = None
         if isinstance(identity, AuthenticatedUser):
             user_id = identity.user.id
         else:
-            if not board.allow_guest_voting:
-                raise AppException(
-                    403,
-                    code="GUEST_VOTING_DISABLED",
-                    detail="该看板仅允许登录用户投票",
-                )
             assert isinstance(identity, AnonymousIdentity)
             anonymous_token = identity.token
 
