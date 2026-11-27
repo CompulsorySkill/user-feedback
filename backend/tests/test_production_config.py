@@ -154,9 +154,11 @@ def token_for(email: str) -> str:
     )
 
 
-async def test_admin_emails_promotes_and_demotes_on_login(
-    client: AsyncClient, prod_env, monkeypatch: pytest.MonkeyPatch
+async def test_admin_emails_toggles_system_admin(
+    client: AsyncClient, prod_env, sqlite_conn, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """env 命中即系统管理员；移出后下一次请求立即降级，都不写数据库角色。"""
+
     async def login() -> dict:
         await client.get(
             "/api/sso/jwt",
@@ -166,14 +168,48 @@ async def test_admin_emails_promotes_and_demotes_on_login(
         return (await client.get("/api/v1/auth/me")).json()
 
     monkeypatch.setattr(settings, "admin_emails", "")
-    assert (await login())["user"]["role"] == "user"
+    plain = await login()
+    assert plain["user"]["role"] == "user"
+    assert plain["is_system_admin"] is False
 
     monkeypatch.setattr(settings, "admin_emails", "bob@example.com,alice@example.com")
     promoted = await login()
-    assert promoted["user"]["role"] == "admin"
+    assert promoted["user"]["role"] == "system_admin"
     assert promoted["is_admin"] is True
+    assert promoted["is_system_admin"] is True
+    assert (await client.get("/api/v1/admin/users")).status_code == 200, (
+        "系统管理员应能访问管理员端点"
+    )
 
     monkeypatch.setattr(settings, "admin_emails", "")
     demoted = await login()
     assert demoted["user"]["role"] == "user"
     assert demoted["is_admin"] is False
+    assert (await client.get("/api/v1/admin/users")).status_code == 403, (
+        "撤出 env 后应失去管理员能力"
+    )
+
+    row = sqlite_conn.execute(
+        "SELECT role FROM users WHERE email=?", ("bob@example.com",)
+    ).fetchone()
+    assert row == ("user",), "登录不得写入 users.role"
+
+
+async def test_db_admin_keeps_admin_after_env_removal(
+    client: AsyncClient, prod_env, sqlite_conn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """界面授予的 admin 不依赖 ADMIN_EMAILS；不在 env 里的 admin 仍是管理员。"""
+    from tests.conftest import insert_user
+
+    insert_user(sqlite_conn, email="carol@example.com", role="admin")
+    await client.get(
+        "/api/sso/jwt",
+        params={"token": token_for("carol@example.com"), "return_to": "/"},
+        follow_redirects=False,
+    )
+
+    me = (await client.get("/api/v1/auth/me")).json()
+    assert me["user"]["role"] == "admin"
+    assert me["is_admin"] is True
+    assert me["is_system_admin"] is False
+    assert (await client.get("/api/v1/admin/users")).status_code == 200

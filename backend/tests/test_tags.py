@@ -388,3 +388,18 @@ async def test_admin_mentions_only_lists_admins(
         {"id": 1, "name": "Alice"},
         {"id": 2, "name": "管理员"},
     ]
+
+
+async def test_admin_mentions_include_system_admin(
+    client: AsyncClient, sqlite_conn, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """系统管理员不落库，但已注册的 env 邮箱要出现在 @ 名单里。"""
+    monkeypatch.setattr(settings, "admin_emails", "boss@example.com,ghost@example.com")
+    insert_user(sqlite_conn, email="boss@example.com", display_name="Boss")
+    insert_user(sqlite_conn, email="d@example.com", display_name="Dan")
+
+    response = await client.get("/api/v1/admins")
+
+    assert response.status_code == 200
+    # 未注册的 env 邮箱不得泄露。
+    assert response.json() == [{"id": 1, "name": "Boss"}]

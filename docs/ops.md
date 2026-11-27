@@ -74,7 +74,13 @@ docker compose exec -T postgres psql -U feedback -d feedback_restore \
 
 - **SSO_SECRETS 轮换**：见 [sso.md](sso.md) 第 4 节（新密钥在前 → 通知签发方 → 等 ≥5 分钟 → 移除旧密钥）。
 - **SESSION_JWT_SECRET 轮换**：直接替换并重启，所有用户会话失效，需要重新 SSO 登录；建议低峰执行。
-- **ADMIN_EMAILS**：改环境变量并重启；下一次 SSO 登录或 access 过期重登时同步 role。
+- **ADMIN_EMAILS**：只决定系统管理员，改环境变量并重启后**下一次请求即生效**（无需重登，不写数据库）。
+  从 list 里删掉一个人**不会**撤销界面授予的 `admin`：先到 `/admin/users` 降级，再从环境变量移除；
+  只改 env 就想彻底撤权是错误操作。
+- **角色调整**：系统管理员在 `/admin/users` 提升 / 降级管理员，写入 `user.role_change` 审计；
+  `ADMIN_EMAILS` 中的人在该页只显示徒标、不可改。
+- **升级警告**：`0012_system_admin_derived` 迁移会把历史上所有 `role='admin'` 行重置为 `user`。
+  部署后仅 `ADMIN_EMAILS` 中的人是系统管理员，其余管理员需重新授予（先确认至少一个 env 邮箱有账号或能登录）。
 - **ADMIN_PASSWORD**：改环境变量并重启；为空时关闭邮箱 + 密码登录（`/api/v1/auth/admin-login` 返回 404），只保留 SSO。
 
 ## 6. 健康检查与观测

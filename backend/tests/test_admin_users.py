@@ -104,9 +104,12 @@ async def test_lists_users_with_counts(client: AsyncClient, sqlite_conn) -> None
     assert response.json()["next_cursor"] is None
     by_email = {item["email"]: item for item in items}
 
-    assert by_email["admin@example.com"]["role"] == "admin"
+    assert by_email["admin@example.com"]["role"] == "system_admin"
+    assert by_email["admin@example.com"]["is_system_admin"] is True
     assert by_email["admin@example.com"]["post_count"] == 0
     writer = by_email["writer@example.com"]
+    assert writer["role"] == "user"
+    assert writer["is_system_admin"] is False
     assert writer["display_name"] == "作者"
     assert writer["post_count"] == 2
     assert writer["comment_count"] == 1
@@ -116,6 +119,7 @@ async def test_lists_users_with_counts(client: AsyncClient, sqlite_conn) -> None
 async def test_search_and_role_filter(client: AsyncClient, sqlite_conn) -> None:
     insert_user(sqlite_conn, email="alice@example.com", display_name="100% 完成")
     insert_user(sqlite_conn, email="bob@example.com", display_name="Alice 的同事")
+    insert_user(sqlite_conn, email="carol@example.com", role="admin")
     await login(client)
 
     response = await client.get("/api/v1/admin/users", params={"q": "alice"})
@@ -129,9 +133,18 @@ async def test_search_and_role_filter(client: AsyncClient, sqlite_conn) -> None:
     response = await client.get("/api/v1/admin/users", params={"q": "%"})
     assert [item["email"] for item in response.json()["items"]] == ["alice@example.com"]
 
+    # 三值筛选：env 命中的行只算 system_admin，不再落到 admin / user。
+    response = await client.get("/api/v1/admin/users", params={"role": "system_admin"})
+    assert [item["email"] for item in response.json()["items"]] == ["admin@example.com"]
+
     response = await client.get("/api/v1/admin/users", params={"role": "admin"})
-    roles = {item["role"] for item in response.json()["items"]}
-    assert roles == {"admin"}
+    assert [item["email"] for item in response.json()["items"]] == ["carol@example.com"]
+
+    response = await client.get("/api/v1/admin/users", params={"role": "user"})
+    assert {item["email"] for item in response.json()["items"]} == {
+        "alice@example.com",
+        "bob@example.com",
+    }
 
 
 async def test_keyset_pagination(client: AsyncClient, sqlite_conn) -> None:

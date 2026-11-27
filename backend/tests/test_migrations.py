@@ -62,7 +62,35 @@ def test_upgrade_creates_all_tables(sqlite_conn: sqlite3.Connection) -> None:
     assert _tables(sqlite_conn) == EXPECTED_TABLES
 
     version = sqlite_conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version == ("0011_post_mentions",)
+    assert version == ("0012_system_admin_derived",)
+
+
+def test_role_migration_resets_historical_admins(tmp_path) -> None:
+    """上线时把历史 env 授予的 admin 行归零，管理员集合回到 ADMIN_EMAILS 派生。"""
+    db_path = tmp_path / "role-reset.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(config, "0011_post_mentions")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO users (id, email, role) VALUES (1, 'stale@example.com', 'admin')"
+        )
+        conn.execute(
+            "INSERT INTO users (id, email, role) VALUES (2, 'plain@example.com', 'user')"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(config, "head")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        roles = dict(conn.execute("SELECT email, role FROM users").fetchall())
+    finally:
+        conn.close()
+    assert roles == {"stale@example.com": "user", "plain@example.com": "user"}
 
 
 def test_vote_partial_unique_indexes(sqlite_conn: sqlite3.Connection) -> None:

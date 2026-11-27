@@ -51,7 +51,7 @@ async def test_capabilities_and_dev_login(client: AsyncClient, dev_env) -> None:
     body = response.json()
     assert body["authenticated"] is True
     assert body["is_admin"] is True
-    assert body["user"]["role"] == "admin"
+    assert body["user"]["role"] == "system_admin"
 
     me = await client.get("/api/v1/auth/me")
     assert me.json()["user"]["email"] == "admin@example.com"

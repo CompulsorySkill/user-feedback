@@ -10,6 +10,7 @@ export const useAuthStore = defineStore('auth', () => {
   const user = computed<AuthUser | null>(() => me.value?.user ?? null);
   const isAuthenticated = computed(() => Boolean(me.value?.authenticated));
   const isAdmin = computed(() => Boolean(me.value?.is_admin));
+  const isSystemAdmin = computed(() => Boolean(me.value?.is_system_admin));
   const isAnonymous = computed(() => Boolean(me.value?.is_anonymous));
   const displayName = computed(
     () => user.value?.display_name?.trim() || user.value?.email || '用户',
@@ -49,6 +50,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     isAuthenticated,
     isAdmin,
+    isSystemAdmin,
     isAnonymous,
     displayName,
     hydrate,

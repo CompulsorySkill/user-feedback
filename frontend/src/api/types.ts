@@ -211,7 +211,9 @@ export interface AdminUserItem {
   id: number;
   email: string;
   display_name: string | null;
-  role: 'user' | 'admin';
+  role: 'user' | 'admin' | 'system_admin';
+  /** 系统管理员由 ADMIN_EMAILS 指定，界面不可改。 */
+  is_system_admin: boolean;
   sso_provider: string | null;
   post_count: number;
   comment_count: number;

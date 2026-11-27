@@ -38,7 +38,8 @@ async def test_admin_login_in_development(client: AsyncClient, admin_login_env) 
     assert response.status_code == 200
     body = response.json()
     assert body["is_admin"] is True
-    assert body["user"]["role"] == "admin"
+    assert body["is_system_admin"] is True
+    assert body["user"]["role"] == "system_admin"
     assert body["user"]["display_name"] == "管理员"
 
     me = (await client.get("/api/v1/auth/me")).json()

@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.errors import AppException
 from app.core.identity import (
     AnonymousIdentity,
@@ -115,7 +116,10 @@ class PostService:
         if not ids:
             return set()
         # 编辑器只允许 @ 管理员；任务权限也只认管理员 mention，防止伪造 self-mention 提权。
-        return ids & await self.users.list_admin_ids()
+        # 系统管理员由 ADMIN_EMAILS 派生、不落库，因此名单要带上 env 邮箱。
+        return ids & await self.users.list_admin_ids(
+            system_admin_emails=settings.admin_email_set
+        )
 
     async def _paginate(
         self,

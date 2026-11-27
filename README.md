@@ -61,7 +61,9 @@ pnpm dev
 
 本地联调 SSO：用 `deploy/.env` 里的密钥签发 5 分钟 token，再打开
 `/api/sso/jwt?token=<token>&return_to=/b/product`，登录成功后头部会显示用户名与管理员徽标。
-`ADMIN_EMAILS` 中的邮箱登录即为管理员；设置 `ADMIN_PASSWORD` 后也可在 `/login` 直接用邮箱 + 密码登录。
+`ADMIN_EMAILS` 中的邮箱登录即为**系统管理员**（仅由环境变量指定，界面不可授予或撤销）；数据库里的
+管理员由系统管理员在 `/admin/users` 提升，或由迁移前的历史数据产生。
+设置 `ADMIN_PASSWORD` 后也可在 `/login` 直接用邮箱 + 密码登录（仅对 `ADMIN_EMAILS` 有效）。
 
 ### 4. 测试
 
@@ -111,7 +113,7 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | P0 骨架 | ✅ 本地 | Alembic 初始迁移（SQLite 已验证 / Postgres 方言离线渲染）、API 骨架与 `/api/health`、Vite + Vue 骨架；Docker Compose / Caddy 交付物见生产部署 |
 | P1 读路径 | ✅ 本地 | 看板 / 反馈 / 更新日志列表与详情、keyset 分页、Tiptap JSON 白名单渲染（含图片与 MP4）、匿名可读全部公开内容 |
 | P2 写路径 + 匿名 + 视频 | ✅ 本地 | 匿名签名 cookie、RustFS presign 直传（图片 / MP4）、匿名发帖、投票与取消、数据库限流、富文本媒体归属校验 |
-| P3 SSO + 角色 + 状态机 + 评论 | ✅ 本地 | HS256 SSO 登录与会话、`ADMIN_EMAILS` 角色、匿名数据合并、Post 状态机与编辑权限、更新日志管理员写与任意类型附件、富文本 3 层楼中楼评论（图片 / 视频） |
+| P3 SSO + 角色 + 状态机 + 评论 | ✅ 本地 | HS256 SSO 登录与会话、四角色模型（系统管理员 / 管理员 / 用户 / 匿名）、匿名数据合并、Post 状态机与编辑权限、更新日志管理员写与任意类型附件、富文本 3 层楼中楼评论（图片 / 视频） |
 | P4 加固 + CI | ✅ 本地 | 安全头 / SSO 日志脱敏 / 富文本白名单与体积上限、限流清理、8.2 验收补齐、Postgres 迁移演练、双 CI workflow（含 GHCR 镜像构建） |
 | 运营完善 | ✅ 本地 | 标签筛选（多选 OR）、审计日志（管理员操作留痕 + 查询页）、未引用上传对象清理（CLI + 管理员触发）、Vitest 前端单测替代浏览器脚本 |
 | 任务时间线 | ✅ 本地 | 反馈状态时间线与修改人、被提及用户接受 / 完成任务、任务接受人存储与时间线事件 |
@@ -164,13 +166,16 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | GET/POST | `/api/v1/auth/me`、`/refresh`、`/logout` | 当前身份、刷新、登出 |
 | GET/POST | `/api/v1/auth/capabilities`、`/dev-login` | 登录能力；开发环境快速登录（生产 404） |
 | POST | `/api/v1/auth/admin-login` | 管理员邮箱 + 密码登录（开发与生产均可用，需 `ADMIN_EMAILS` + `ADMIN_PASSWORD`） |
+| PATCH | `/api/v1/admin/users/{id}/role` | 系统管理员提升 / 降级管理员（`{role:"user"|"admin"}`） |
 
 错误统一为 `{ "detail": ..., "code": ... }`；分页游标无效返回 400 `INVALID_CURSOR`，
 限流返回 429 `RATE_LIMITED`，伪造媒体引用返回 400 `INVALID_CONTENT`。
 
 权限矩阵、状态机、上传契约见 [docs/api.md](docs/api.md)；SSO 对接与管理员维护见 [docs/sso.md](docs/sso.md)。
 
-前端 `/login` 提供三种登录方式：SSO token 粘贴（生产可用）、管理员邮箱 + 密码登录（`ADMIN_EMAILS` + `ADMIN_PASSWORD`，开发与生产均可用，显示名可选）与开发环境快速登录（仅 `ENVIRONMENT=development`，邮箱命中 `ADMIN_EMAILS` 即管理员）。
+前端 `/login` 提供三种登录方式：SSO token 粘贴（生产可用）、管理员邮箱 + 密码登录（`ADMIN_EMAILS` + `ADMIN_PASSWORD`，开发与生产均可用，显示名可选）与开发环境快速登录（仅 `ENVIRONMENT=development`，邮箱命中 `ADMIN_EMAILS` 即系统管理员）。
+
+角色分四类：系统管理员（仅 `ADMIN_EMAILS`）、管理员（系统管理员在 `/admin/users` 授予）、用户、匿名。
 
 ## Postgres 迁移演练（P4）
 

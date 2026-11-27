@@ -12,30 +12,39 @@
 |---|---|---|
 | 未识别 | 无 cookie | 只读公开内容 |
 | 匿名 | 首次写操作签发 `feedback_anonymous`（HttpOnly 签名 cookie） | 发帖 / 投票 / 评论（受看板匿名开关限制）、上传 |
-| 登录用户 | SSO 签发 access + refresh cookie | 匿名全部能力 + 编辑/关闭自己的反馈 |
-| 管理员 | `ADMIN_EMAILS` 命中的登录用户 | 状态任意流转、编辑任意反馈、更新日志全部写操作 |
+| 用户 | SSO 签发 access + refresh cookie | 匿名全部能力 + 编辑/关闭自己的反馈 |
+| 管理员 | 数据库 `users.role='admin'`，由系统管理员在用户管理页授予 | 状态任意流转、编辑任意反馈、更新日志 / 公告 / 看板 / 标签全部写操作 |
+| 系统管理员 | **仅** `ADMIN_EMAILS` 命中的登录用户，请求时派生 | 管理员全部能力 + 提升 / 降级管理员 |
 
-登录用户的角色每次请求从数据库读取，不依赖 JWT 中的 role 声明。
+角色分两个来源，但只有一个权威：
+
+- **系统管理员不落库**，每次请求按 `ADMIN_EMAILS` 计算，所以移出该变量后下一次请求即失去权限，
+  且没有接口能授予或撤销它；
+- **管理员**是数据库里的 `users.role='admin'`，登录不再按 `ADMIN_EMAILS` 覆写它；
+- `GET /api/v1/auth/me` 返回三值 `role: "user"|"admin"|"system_admin"`，`is_admin` 在前两者
+  与 `system_admin` 下都为真，`is_system_admin` 仅对系统管理员为真。
 
 ## 2. 权限矩阵
 
-| 操作 | 未识别 | 匿名 | 登录用户 | 管理员 |
-|---|---|---|---|---|
-| 浏览公开看板 / 反馈 / 已发布日志 | ✅ | ✅ | ✅ | ✅ |
-| 浏览草稿日志 | ❌ | ❌ | ❌ | ✅ |
-| 发帖 | ❌ | 看板 `allow_guest_posting` | ✅ | ✅ |
-| 投票 / 取消 | ❌ | 看板 `allow_guest_voting` | ✅ | ✅ |
-| 评论 | ❌ | 看板 `allow_guest_commenting` | ✅ | ✅ |
-| 编辑自己的反馈 / 标签 | ❌ | ❌（匿名无作者身份） | 非 closed 时 ✅ | ✅（含 closed） |
-| 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） |
-| 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） |
-| 查看用户目录 | ❌ | ❌ | ❌ | ✅ |
-| 查看任务面板（只看被 @ 的反馈） | ❌ | ❌ | ❌ | ✅ |
-| 维护内置标签 | ❌ | ❌ | ❌ | ✅ |
-| 查看审计日志 / 清理上传对象 | ❌ | ❌ | ❌ | ✅ |
-| 更新日志写 / 发布 | ❌ | ❌ | ❌ | ✅ |
+| 操作 | 未识别 | 匿名 | 用户 | 管理员 | 系统管理员 |
+|---|---|---|---|---|---|
+| 浏览公开看板 / 反馈 / 已发布日志 | ✅ | ✅ | ✅ | ✅ | ✅ |
+| 浏览草稿日志 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 发帖 | ❌ | 看板 `allow_guest_posting` | ✅ | ✅ | ✅ |
+| 投票 / 取消 | ❌ | 看板 `allow_guest_voting` | ✅ | ✅ | ✅ |
+| 评论 | ❌ | 看板 `allow_guest_commenting` | ✅ | ✅ | ✅ |
+| 编辑自己的反馈 / 标签 | ❌ | ❌（匿名无作者身份） | 非 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
+| 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） | 任意流转（含重开） |
+| 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
+| 查看用户目录 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 查看任务面板（只看被 @ 的反馈） | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 维护内置标签 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 查看审计日志 / 清理上传对象 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 更新日志写 / 发布 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 提升 / 降级管理员 | ❌ | ❌ | ❌ | ❌（403 `SYSTEM_ADMIN_REQUIRED`） | ✅ |
 
-未登录访问管理员前端路由返回 **404**（不暴露入口）；后端返回 403 `ADMIN_REQUIRED`。
+未登录访问管理员前端路由返回 **404**（不暴露入口）；后端返回 403 `ADMIN_REQUIRED`
+（角色管理接口在非系统管理员时返回 403 `SYSTEM_ADMIN_REQUIRED`）。
 
 ## 3. Post 状态机
 
@@ -288,7 +297,8 @@ keyset 分页。响应：
       "id": 3,
       "email": "alice@example.com",
       "display_name": "Alice",
-      "role": "user",
+      "role": "system_admin",
+      "is_system_admin": true,
       "sso_provider": "sso",
       "post_count": 7,
       "comment_count": 2,
@@ -299,12 +309,28 @@ keyset 分页。响应：
 }
 ```
 
-- **只读**：账号由 SSO 首次登录时 JIT 创建；角色每次登录按 `ADMIN_EMAILS` 重算，
-  因此不提供改角色 / 停用 / 删除接口（界面上改也会被下次登录覆盖）。
+- **只读部分**：账号由 SSO 首次登录时 JIT 创建，不提供改邮箱 / 停用 / 删除接口。
+  `role` 是**有效角色**：`system_admin`（邮箱命中 `ADMIN_EMAILS`）、`admin`（数据库授予）、`user`；
+  同时返回 `is_system_admin` 便于界面区分徒标。
+- `role=` 筛选同样接受三值：`system_admin` 按 env 邮箱集合匹配；`admin` / `user` 会排除 env 命中的行，
+  避免同一个人同时出现在两个桶里。
 - 只覆盖登录过的账号；匿名身份的反馈（`author_id IS NULL`）不计入任何人的统计。
-- `q` 同时匹配 `email` 与 `display_name`（`%` `_` `\` 按字面转义）；`role` 只接受 `user` / `admin`。
+- `q` 同时匹配 `email` 与 `display_name`（`%` `_` `\` 按字面转义）。
 - 分页为 `id` 倒序 keyset：`before_id` 传上一页 `next_cursor`，`next_cursor` 为 `null` 表示没有更多。
 - `post_count` / `comment_count` 统计该账号已关联的反馈与评论，含未公开看板。
+
+`PATCH /api/v1/admin/users/{id}/role`（系统管理员）
+
+```json
+{ "role": "admin" }
+```
+
+- 只能在 `user` / `admin` 之间切换；返回更新后的用户项（与列表项同构）。
+- 非系统管理员：403 `SYSTEM_ADMIN_REQUIRED`；目标不存在：404 `USER_NOT_FOUND`。
+- 目标是系统管理员（邮箱命中 `ADMIN_EMAILS`）：409 `CANNOT_CHANGE_SYSTEM_ADMIN`，无论请求什么角色。
+- 幂等：重复提交同一角色仍返回 200。
+- 与过去不同，角色**不会**在下次登录时被覆盖；要让一个管理员彻底失权，需先降级再从 `ADMIN_EMAILS` 移除。
+- 每次调用写一条 `user.role_change` 审计（`detail` 含 `email` / `from` / `to` / `noop`）。
 
 ## 10. 任务面板
 
@@ -366,7 +392,7 @@ keyset 分页。响应：
 - 仅追加，不随目标对象删除；actor 被删除后保留邮箱快照。
 - 记录动作：`board.create/update/delete`、`tag.create/delete`、`post.update`（管理员）、
   `post.status`、`post.task_accept`、`post.task_complete`、`post.delete`、`comment.delete`、
-  `changelog.create/update/delete/publish/unpublish`、`upload.cleanup`、
+  `changelog.create/update/delete/publish/unpublish`、`upload.cleanup`、`user.role_change`、
   `announcement.create/update/delete/publish/unpublish/pin/unpin`。
 - `action` 精确筛选；`before_id` 为上一页最后一条的 `id`；按 `id` 倒序。
 - 审计写入失败 best-effort：记录服务端日志，不回滚已提交的业务操作。
@@ -380,11 +406,12 @@ keyset 分页。响应：
 | GET | `/v1/boards/{slug}/posts` | 公开 |
 | POST | `/v1/boards/{slug}/posts` | 匿名 / 登录；可带 `tags` |
 | GET | `/v1/site` | 公开；`{name, storage_prefix}`，前缀等于 `/<BASE_PATH>/<S3_BUCKET>` |
-| GET | `/v1/admins` | 公开；`[{id, name}]`，编辑器 `@` 提及管理员用，不含邮箱 |
+| GET | `/v1/admins` | 公开；`[{id, name}]`，编辑器 `@` 提及用，含数据库管理员与已注册的系统管理员，不含邮箱 |
 | GET | `/v1/tags` | 公开；内置标签（`include_custom=true` 含用户标签，`board=<slug>` 限定计数范围） |
 | GET | `/v1/admin/tags` | 管理员；全部标签与使用数 |
 | GET | `/v1/admin/audit-logs` | 管理员；审计日志 |
-| GET | `/v1/admin/users` | 管理员；用户目录（只读，`q=` / `role=` / `before_id=`） |
+| GET | `/v1/admin/users` | 管理员；用户目录（`q=` / `role=` 支持三值 / `before_id=`） |
+| PATCH | `/v1/admin/users/{id}/role` | 系统管理员；`{role:"user"|"admin"}`，目标为系统管理员时 409 |
 | GET | `/v1/admin/tasks` | 管理员；被 @ 的反馈与任务状态（`task_state=` / `board=` / `before=`） |
 | POST | `/v1/admin/uploads/cleanup` | 管理员；清理未引用上传对象 |
 | POST | `/v1/admin/tags` | 管理员；新增内置标签 |

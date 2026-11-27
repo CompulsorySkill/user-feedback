@@ -1,15 +1,20 @@
 import { api } from './client';
 
+export type EffectiveRole = 'user' | 'admin' | 'system_admin';
+
 export interface AuthUser {
   id: number;
   email: string;
   display_name: string | null;
-  role: 'user' | 'admin';
+  role: EffectiveRole;
 }
 
 export interface AuthMe {
   authenticated: boolean;
+  /** 管理员能力：admin 与 system_admin 都为真。 */
   is_admin: boolean;
+  /** 系统管理员只由 ADMIN_EMAILS 指定，界面不可授予或撤销。 */
+  is_system_admin: boolean;
   is_anonymous: boolean;
   user: AuthUser | null;
 }

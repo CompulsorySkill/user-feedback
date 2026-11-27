@@ -79,17 +79,35 @@ async def test_sso_login_creates_user_and_session(
     assert row == ("alice@example.com", "Alice", "user", "sso")
 
 
-async def test_admin_emails_grants_admin_role(client: AsyncClient, sqlite_conn) -> None:
+async def test_admin_emails_derives_system_admin(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    """系统管理员由 env 派生：响应是三值角色，数据库仍存 user。"""
     await login(client, ADMIN_EMAIL, name="Admin")
 
     me = (await client.get("/api/v1/auth/me")).json()
     assert me["is_admin"] is True
-    assert me["user"]["role"] == "admin"
+    assert me["is_system_admin"] is True
+    assert me["user"]["role"] == "system_admin"
 
     row = sqlite_conn.execute(
         "SELECT role FROM users WHERE email=?", (ADMIN_EMAIL,)
     ).fetchone()
-    assert row == ("admin",)
+    assert row == ("user",)
+
+
+async def test_logout_and_relogin_keeps_stored_role(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    """登录不再写 users.role：普通用户反复登录后仍是 user。"""
+    await login(client, "plain@example.com")
+    await client.post("/api/v1/auth/logout")
+    await login(client, "plain@example.com")
+
+    row = sqlite_conn.execute(
+        "SELECT role FROM users WHERE email=?", ("plain@example.com",)
+    ).fetchone()
+    assert row == ("user",)
 
 
 async def test_invalid_sso_token_degrades_to_anonymous(client: AsyncClient) -> None:

@@ -66,7 +66,8 @@ onUnmounted(() => {
           </button>
           <template v-if="auth.isAuthenticated">
             <span class="identity">{{ auth.displayName }}</span>
-            <span v-if="auth.isAdmin" class="admin-badge">ADMIN</span>
+            <span v-if="auth.isSystemAdmin" class="admin-badge">SYSTEM ADMIN</span>
+            <span v-else-if="auth.isAdmin" class="admin-badge">ADMIN</span>
             <button type="button" class="link-button" @click="auth.logout()">退出</button>
           </template>
           <template v-else>

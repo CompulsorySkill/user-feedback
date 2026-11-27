@@ -1,14 +1,21 @@
-"""管理员查看用户目录（只读）。"""
+"""管理员查看用户目录与系统管理员调整角色。"""
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Request
 
-from app.api.deps import AdminUserDep, UserServiceDep
+from app.api.deps import (
+    AdminUserDep,
+    AuditServiceDep,
+    SystemAdminUserDep,
+    UserServiceDep,
+)
+from app.core.roles import EffectiveRole
 from app.schemas.common import Page
-from app.schemas.user import AdminUserItem
+from app.schemas.user import AdminRoleUpdateRequest, AdminUserItem
+from app.services.audit import request_ip
 
 router = APIRouter(prefix="/admin/users", tags=["admin"])
 
@@ -18,8 +25,8 @@ SearchQuery = Annotated[
     Query(min_length=1, max_length=100, description="按邮箱与显示名模糊搜索"),
 ]
 RoleQuery = Annotated[
-    Literal["user", "admin"] | None,
-    Query(description="按角色筛选"),
+    EffectiveRole | None,
+    Query(description="按有效角色筛选（system_admin 由 ADMIN_EMAILS 派生）"),
 ]
 
 
@@ -33,3 +40,33 @@ async def list_users(
     role: RoleQuery = None,
 ) -> Page[AdminUserItem]:
     return await service.list_page(limit=limit, before_id=before_id, query=q, role=role)
+
+
+@router.patch(
+    "/{user_id}/role",
+    response_model=AdminUserItem,
+    summary="调整用户角色（系统管理员）",
+)
+async def update_user_role(
+    user_id: int,
+    payload: AdminRoleUpdateRequest,
+    request: Request,
+    system_admin: SystemAdminUserDep,
+    service: UserServiceDep,
+    audit: AuditServiceDep,
+) -> AdminUserItem:
+    item, previous = await service.set_role(user_id, payload.role)
+    await audit.record(
+        action="user.role_change",
+        actor=system_admin,
+        target_type="user",
+        target_id=user_id,
+        detail={
+            "email": item.email,
+            "from": previous,
+            "to": payload.role,
+            "noop": previous == payload.role,
+        },
+        ip=request_ip(request),
+    )
+    return item

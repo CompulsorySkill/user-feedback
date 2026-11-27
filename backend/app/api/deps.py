@@ -154,6 +154,20 @@ async def require_admin(identity: IdentityDep) -> User:
 AdminUserDep = Annotated[User, Depends(require_admin)]
 
 
+async def require_system_admin(identity: IdentityDep) -> User:
+    """角色管理专用：只有 ADMIN_EMAILS 派生的系统管理员能提升 / 降级管理员。"""
+    if not isinstance(identity, AuthenticatedUser):
+        raise AppException(403, code="ADMIN_REQUIRED", detail="需要管理员权限")
+    if not identity.is_system_admin:
+        raise AppException(
+            403, code="SYSTEM_ADMIN_REQUIRED", detail="需要系统管理员权限"
+        )
+    return identity.user
+
+
+SystemAdminUserDep = Annotated[User, Depends(require_system_admin)]
+
+
 def resolve_write_identity(
     identity: Identity, request: Request, response: Response
 ) -> Identity:
@@ -202,8 +216,8 @@ def get_audit_service(session: SessionDep, audit: AuditRepoDep) -> AuditService:
     return AuditService(session, audit)
 
 
-def get_user_service(users: UserRepoDep) -> UserService:
-    return UserService(users)
+def get_user_service(session: SessionDep, users: UserRepoDep) -> UserService:
+    return UserService(session, users)
 
 
 def get_changelog_service(

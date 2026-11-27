@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, Field, field_validator
+
+from app.core.roles import EffectiveRole
 
 
 def normalize_email(value: str) -> str:
@@ -18,12 +18,14 @@ class UserInfo(BaseModel):
     id: int
     email: str
     display_name: str | None
-    role: Literal["user", "admin"]
+    role: EffectiveRole
 
 
 class MeResponse(BaseModel):
     authenticated: bool
+    # 管理员能力：admin 与 system_admin 都为真，保留给现有前端使用。
     is_admin: bool
+    is_system_admin: bool = False
     is_anonymous: bool
     user: UserInfo | None = None
 

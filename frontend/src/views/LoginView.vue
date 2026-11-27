@@ -130,7 +130,10 @@ onMounted(load);
     <header class="page-header">
       <p class="eyebrow">Login</p>
       <h1>登录</h1>
-      <p class="hero-lead">本系统通过产品侧 SSO 跳转登录；登录后管理员可管理状态与更新日志。</p>
+      <p class="hero-lead">
+        本系统通过产品侧 SSO
+        跳转登录；登录后管理员可管理状态与更新日志，系统管理员还可调整他人角色。
+      </p>
     </header>
 
     <p v-if="loading" class="loading-line">
@@ -140,7 +143,8 @@ onMounted(load);
     <div v-else-if="auth.isAuthenticated" class="login-card">
       <p class="login-title">
         已登录为 <strong>{{ auth.displayName }}</strong>
-        <span v-if="auth.isAdmin" class="admin-badge">管理员</span>
+        <span v-if="auth.isSystemAdmin" class="admin-badge">系统管理员</span>
+        <span v-else-if="auth.isAdmin" class="admin-badge">管理员</span>
       </p>
       <div class="login-actions">
         <RouterLink
@@ -210,7 +214,7 @@ onMounted(load);
         <h2>开发环境快速登录</h2>
         <p class="muted">
           仅 `ENVIRONMENT=development` 开启；生产环境该接口返回 404。邮箱命中 `ADMIN_EMAILS`
-          时即为管理员。
+          时为系统管理员，其余邮箱按数据库角色登录。
         </p>
         <label class="field">
           <span class="field-label">邮箱</span>

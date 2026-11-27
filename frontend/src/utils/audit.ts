@@ -21,6 +21,7 @@ export const AUDIT_ACTIONS: Array<{ value: string; label: string }> = [
   { value: 'announcement.pin', label: '置顶公告' },
   { value: 'announcement.unpin', label: '取消置顶公告' },
   { value: 'upload.cleanup', label: '清理上传对象' },
+  { value: 'user.role_change', label: '调整用户角色' },
 ];
 
 const ACTION_LABELS = new Map(AUDIT_ACTIONS.map((item) => [item.value, item.label]));

@@ -7,33 +7,32 @@ import logging
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
+from app.core.roles import ROLE_USER
 from app.core.security import SSOClaims
 from app.models import Post, User, Vote
 
 logger = logging.getLogger(__name__)
 
 
-def role_for(email: str) -> str:
-    return "admin" if email in settings.admin_email_set else "user"
-
-
 async def login_or_create_user(session: AsyncSession, claims: SSOClaims) -> User:
+    """JIT 建号或复用已有账号。
+
+    登录不再看 ADMIN_EMAILS：数据库角色只由系统管理员在界面上授予，
+    系统管理员身份在每次请求时按 env 派生。
+    """
     user = await session.scalar(select(User).where(User.email == claims.email))
-    role = role_for(claims.email)
 
     if user is None:
         user = User(
             email=claims.email,
             display_name=claims.name,
-            role=role,
+            role=ROLE_USER,
             sso_provider="sso",
         )
         session.add(user)
         await session.flush()
         return user
 
-    user.role = role
     if claims.name:
         user.display_name = claims.name
     user.sso_provider = "sso"

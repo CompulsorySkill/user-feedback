@@ -42,15 +42,26 @@
 3. 设置 `SSO_SECRETS='["new"]'` → 再次重启。
 4. 轮换期间旧 token 仍可验签；顺序为「新在前、旧在后」。
 
-## 5. 管理员维护（ADMIN_EMAILS / ADMIN_PASSWORD）
+## 5. 角色与管理员维护（ADMIN_EMAILS / ADMIN_PASSWORD）
+
+角色分两层：
+
+| 角色 | 来源 | 说明 |
+|---|---|---|
+| 系统管理员 | **仅** `ADMIN_EMAILS` | 请求时派生、不落库；界面不可授予或撤销 |
+| 管理员 | 数据库 `users.role='admin'` | 由系统管理员在 `/admin/users` 提升 / 降级 |
+| 用户 | 数据库默认值 | 登录不再按 `ADMIN_EMAILS` 覆写 |
+| 匿名 | 匿名签名 cookie | 与角色体系无关 |
 
 - 授权路径：`ADMIN_EMAILS="alice@example.com,bob@example.com"`（逗号分隔，trim + 小写比较）。
+- **登录不再写 `users.role`**：`ADMIN_EMAILS` 只决定系统管理员，数据库角色只由界面写。
+- 移出 `ADMIN_EMAILS` 后下一次请求即失去系统管理员身份（access cookie 无需过期、无需重登）；
+  若该人同时被界面授予过 `admin`，那份授予仍保留——要彻底撤权请先在用户管理页降级。
 - 设置 `ADMIN_PASSWORD` 后，开发与生产都可在 `/login` 用「管理员邮箱 + 密码」登录
-  （`POST /api/v1/auth/admin-login`）；显示名可留空，沿用账号已有昵称。
-  该接口按来源 IP 限流（10 次 / 5 分钟），密码错误只返回 401 `INVALID_CREDENTIALS`。
+  （`POST /api/v1/auth/admin-login`）；只对 `ADMIN_EMAILS` 中的系统管理员有效，显示名可留空，
+  沿用账号已有昵称。该接口按来源 IP 限流（10 次 / 5 分钟），密码错误只返回 401 `INVALID_CREDENTIALS`。
 - 生产环境不想开放密码登录时，把 `ADMIN_PASSWORD` 留空即可（只保留 SSO）。
-- 修改后**必须重启 backend**；下一次 SSO 登录或 access token 过期重登时生效。
-- 角色由本系统根据邮箱计算，与签发方无关。
+- 修改后**必须重启 backend**；系统管理员身份从下一次请求即生效，数据库角色不受影响。
 - 运维注意：清空该变量会导致无人可管理，请保留至少一个有效邮箱并纳入变更记录。
 
 ## 6. 匿名数据合并
@@ -68,7 +79,7 @@
 前端提供 `/login` 登录页：
 
 - **管理员密码登录**：配置 `ADMIN_EMAILS` + `ADMIN_PASSWORD` 后可用（开发与生产均可用），显示名可选。
-- **开发快速登录**：`ENVIRONMENT=development` 时可用，输入邮箱直接签发会话；邮箱命中 `ADMIN_EMAILS` 即为管理员。生产环境该接口返回 404。
+- **开发快速登录**：`ENVIRONMENT=development` 时可用，输入邮箱直接签发会话；邮箱命中 `ADMIN_EMAILS` 即系统管理员。生产环境该接口返回 404。
 - **SSO token 粘贴**：前端通过 `POST /api/sso/jwt` 提交 `{token, return_to}`，由后端下发
   HttpOnly 会话并返回 `redirect_to`；token 不会进入 URL / 浏览器历史。产品侧原有的
   `GET /api/sso/jwt?token=...` 跳转仍然兼容（访问日志已做 `token=***` 脱敏）。
@@ -78,7 +89,8 @@
 uv run python -c "import jwt,time; print(jwt.encode({'email':'admin@example.com','name':'管理员','exp':int(time.time())+300}, 'dev-only-sso-secret-0123456789abcdef', algorithm='HS256'))"
 ```
 
-`ADMIN_EMAILS` 包含该邮箱时，头部显示「管理员」徽标；管理动作会写入 `/admin/audit` 审计日志。
+`ADMIN_EMAILS` 包含该邮箱时，头部显示「系统管理员」徽标；数据库角色为 admin 时显示「管理员」徽标。
+管理动作与角色调整会写入 `/admin/audit` 审计日志。
 前端 `pnpm test` 覆盖会话续期与筛选等纯逻辑，SSO / 管理链路的端到端验收按根目录 README 的部署清单执行。
 
 ## 8. 会话接口
@@ -87,7 +99,7 @@ uv run python -c "import jwt,time; print(jwt.encode({'email':'admin@example.com'
 |---|---|---|
 | POST | `/api/sso/jwt` | 提交 `{token, return_to}` 换取会话（推荐，token 不进 URL） |
 | GET | `/api/sso/jwt?token=&return_to=` | 产品侧跳转登录，失败降级匿名 |
-| GET | `/api/v1/auth/me` | 当前身份（登录用户 / 匿名 / 未识别） |
+| GET | `/api/v1/auth/me` | 当前身份（登录用户 / 匿名 / 未识别）；含三值 `role` 与 `is_system_admin` |
 | GET | `/api/v1/auth/capabilities` | 登录能力（是否开放开发快速登录 / 管理员密码登录） |
 | POST | `/api/v1/auth/dev-login` | 仅 development；生产 404 |
 | POST | `/api/v1/auth/admin-login` | `{email, password, name?}`：邮箱命中 `ADMIN_EMAILS` 且密码匹配 `ADMIN_PASSWORD` 即登录，未配置 404 |

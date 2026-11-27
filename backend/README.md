@@ -76,6 +76,7 @@ uv run python -m scripts.cleanup_uploads             # 删除记录 + 对象
 | GET | `/api/v1/changelogs/{id}/attachments/{attachment_id}` | 下载附件；草稿仅管理员，强制 attachment |
 | GET | `/api/v1/auth/capabilities` | 登录能力（是否开放开发快速登录 / 管理员密码登录） |
 | POST | `/api/v1/auth/dev-login` | 仅 development 环境；生产 404 |
+| PATCH | `/api/v1/admin/users/{id}/role` | 系统管理员；`{role:"user"|"admin"}`，对系统管理员目标返回 409 `CANNOT_CHANGE_SYSTEM_ADMIN` |
 | POST | `/api/v1/auth/admin-login` | 管理员邮箱 + 密码登录；需 `ADMIN_EMAILS` + `ADMIN_PASSWORD`，未配置 404 |
 
 游标编码见 `app/core/pagination.py`：`recent` 用 `base64url({"t": created_at, "i": uuid})`，`top` 用 `{"v": vote_count, "i": uuid}`；两种排序各自维护游标，切换排序/筛选时必须丢弃旧游标。无效游标返回 400 `INVALID_CURSOR`。
@@ -97,7 +98,8 @@ uv run python -m scripts.cleanup_uploads             # 删除记录 + 对象
 ## SSO / 会话 / 权限（P3）
 
 - `GET /api/sso/jwt`：HS256 多密钥（`SSO_SECRETS`），要求 `exp` + `email`；`return_to` 仅站内相对路径，非法值回退默认；校验失败不阻断，降级匿名并记 warning。
-- JIT 用户 + `ADMIN_EMAILS` 同步 role；登录时在同一事务内合并匿名反馈与匿名票，并清除匿名 cookie。
+- JIT 用户建号（`role='user'`）；系统管理员由 `ADMIN_EMAILS` 在每次请求时派生，**登录不再写 `users.role`**；
+  管理员由系统管理员在 `/api/v1/admin/users/{id}/role` 提升 / 降级。登录时在同一事务内合并匿名反馈与匿名票，并清除匿名 cookie。
 - access（15 分钟）/ refresh（7 天）均为 HttpOnly cookie；`/api/v1/auth/me`、`/refresh`（轮换）、`/logout`。
 - Post 状态机：管理员任意流转、作者仅单向关闭；`closed` 冻结编辑 / 投票 / 评论，管理员可重开。
 - 更新日志写端点全部 `require_admin`；草稿仅管理员可见，撤回保留 `published_at`。
@@ -135,7 +137,7 @@ P4 已在本机 Postgres 16.9 上实跑 `upgrade head → downgrade base → upg
 uv run pytest -q
 ```
 
-用例覆盖：`/api/health`、初始迁移与降级、Vote 部分唯一索引、Post 状态约束、P1 读路径（公开性过滤 / keyset 分页 / 草稿隐藏 / 时间序列化）、P2 写路径（匿名 cookie 签名与复用、presign 类型与大小校验、发帖媒体归属、伪造 src 拒绝、投票幂等与关闭校验、post/vote 限流）、P3（SSO/角色/return_to/刷新/登出、匿名合并、状态机、编辑冻结、更新日志生命周期、评论层级与限流）、P4 加固（安全头、SSO token 日志脱敏、限流清理、富文本白名单/体积/危险链接、跨身份媒体、管理员重开），以及列表状态筛选 / 最热排序与游标 / 开发快速登录 / 作者编辑与历史媒体保留、标签与站点配置（含按看板限定标签计数、未公开看板不泄露计数）。A2–A5 另覆盖会话过期标记与 refresh、POST SSO、合并失败降级、生产配置校验、Secure cookie、SSO 密钥轮换与 ADMIN_EMAILS 升降级、管理员邮箱+密码登录（开发/生产、显示名可选、错误密码与限流）。当前 **145 passed**。
+用例覆盖：`/api/health`、初始迁移与降级、Vote 部分唯一索引、Post 状态约束、P1 读路径（公开性过滤 / keyset 分页 / 草稿隐藏 / 时间序列化）、P2 写路径（匿名 cookie 签名与复用、presign 类型与大小校验、发帖媒体归属、伪造 src 拒绝、投票幂等与关闭校验、post/vote 限流）、P3（SSO/角色/return_to/刷新/登出、匿名合并、状态机、编辑冻结、更新日志生命周期、评论层级与限流）、P4 加固（安全头、SSO token 日志脱敏、限流清理、富文本白名单/体积/危险链接、跨身份媒体、管理员重开），以及列表状态筛选 / 最热排序与游标 / 开发快速登录 / 作者编辑与历史媒体保留、标签与站点配置（含按看板限定标签计数、未公开看板不泄露计数）。A2–A5 另覆盖会话过期标记与 refresh、POST SSO、合并失败降级、生产配置校验、Secure cookie、SSO 密钥轮换与 ADMIN_EMAILS 系统管理员派生、角色迁移、管理员邮箱+密码登录（开发/生产、显示名可选、错误密码与限流）。
 
 ## Docker
 

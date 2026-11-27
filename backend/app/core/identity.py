@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from fastapi import Request, Response
 
 from app.core.config import settings
+from app.core.roles import ROLE_ADMIN, ROLE_SYSTEM_ADMIN, ROLE_USER, EffectiveRole
 from app.models import User
 
 
@@ -57,8 +58,21 @@ class AuthenticatedUser:
         return f"user:{self.user.id}"
 
     @property
+    def is_system_admin(self) -> bool:
+        """系统管理员只看 ADMIN_EMAILS，按请求计算，撤销无需重新登录。"""
+        return settings.is_system_admin_email(self.user.email)
+
+    @property
+    def role(self) -> EffectiveRole:
+        """有效角色：env 命中即 system_admin，否则取数据库里的 user / admin。"""
+        if self.is_system_admin:
+            return ROLE_SYSTEM_ADMIN
+        return ROLE_ADMIN if self.user.role == ROLE_ADMIN else ROLE_USER
+
+    @property
     def is_admin(self) -> bool:
-        return self.user.role == "admin"
+        """管理员能力：系统管理员包含全部管理员能力。"""
+        return self.role != ROLE_USER
 
 
 Identity = AuthenticatedUser | AnonymousIdentity | None

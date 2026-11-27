@@ -52,18 +52,20 @@ def me_payload(identity: AuthenticatedUser | AnonymousIdentity | None) -> MeResp
         user = identity.user
         return MeResponse(
             authenticated=True,
-            is_admin=user.role == "admin",
+            is_admin=identity.is_admin,
+            is_system_admin=identity.is_system_admin,
             is_anonymous=False,
             user=UserInfo(
                 id=user.id,
                 email=user.email,
                 display_name=user.display_name,
-                role=user.role,
+                role=identity.role,
             ),
         )
     return MeResponse(
         authenticated=False,
         is_admin=False,
+        is_system_admin=False,
         is_anonymous=isinstance(identity, AnonymousIdentity),
     )
 

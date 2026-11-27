@@ -88,12 +88,21 @@ class Settings(BaseSettings):
 
     @property
     def admin_email_set(self) -> set[str]:
-        """逗号分隔的管理员邮箱，统一 trim + 小写。"""
+        """系统管理员邮箱（逗号分隔），统一 trim + 小写。
+
+        系统管理员只能由这个环境变量指定：不落库、界面不可授予或撤销。
+        """
         return {
             email.strip().lower()
             for email in self.admin_emails.split(",")
             if email.strip()
         }
+
+    def is_system_admin_email(self, email: str | None) -> bool:
+        """邮箱是否属于系统管理员；空邮箱一律不是。"""
+        if not email:
+            return False
+        return email.strip().lower() in self.admin_email_set
 
     @field_validator("base_path")
     @classmethod
