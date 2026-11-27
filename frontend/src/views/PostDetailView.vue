@@ -39,6 +39,9 @@ const actionError = ref('');
 
 const isClosed = computed(() => post.value?.status === 'closed');
 const canEdit = computed(() => post.value?.can_edit ?? false);
+// 看板层面的许可；反馈关闭仍然单独冻结。
+const canVote = computed(() => Boolean(post.value?.can_vote) && !isClosed.value);
+const canComment = computed(() => Boolean(post.value?.can_comment) && !isClosed.value);
 
 function onPostUpdated(updated: PostDetail): void {
   post.value = updated;
@@ -169,7 +172,6 @@ watch(() => route.params.id, load, { immediate: true });
             <div v-if="isClosed" class="notice notice-closed">
               该反馈已关闭，不再接受新的投票与评论；历史内容仍然保留。
             </div>
-
             <section class="rich-text">
               <RichTextRenderer :node="post.content" />
             </section>
@@ -228,19 +230,26 @@ watch(() => route.params.id, load, { immediate: true });
 
             <footer class="post-detail-foot">
               <span class="action-hint">
-                {{ isClosed ? '反馈已关闭' : '匿名即可投票 · 评论支持 3 层回复' }}
+                {{
+                  isClosed
+                    ? '反馈已关闭'
+                    : canVote
+                      ? '匿名即可投票 · 评论支持 3 层回复'
+                      : '该看板当前不允许你的身份投票'
+                }}
               </span>
               <VoteButton
                 :post-id="post.id"
                 :initial-count="post.vote_count"
-                :disabled="isClosed"
+                :disabled="!canVote"
               />
             </footer>
           </article>
 
           <CommentSection
             :post-id="post.id"
-            :closed="isClosed"
+            :closed="!canComment"
+            :closed-hint="isClosed ? undefined : '该看板当前不允许你的身份评论'"
             @count="post.comment_count = $event"
           />
         </div>

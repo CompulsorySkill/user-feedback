@@ -9,10 +9,8 @@ import type { Board } from '@/api/types';
 import BoardSidebar from '@/components/BoardSidebar.vue';
 import PostFeed from '@/components/PostFeed.vue';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
-const auth = useAuthStore();
 
 const boards = ref<Board[]>([]);
 const board = ref<Board | null>(null);
@@ -76,13 +74,12 @@ watch(() => route.params.slug, load);
             <p class="board-description">{{ board.description ?? '暂无描述' }}</p>
             <div class="board-meta">
               <span>{{ board.post_count }} 条反馈</span>
-              <span v-if="board.allow_guest_voting">匿名可投票</span>
-              <span v-if="board.allow_guest_commenting">匿名可评论</span>
-              <span v-if="!board.allow_guest_posting && !auth.isAuthenticated">发布需登录</span>
+              <span v-if="board.can_vote">可投票</span>
+              <span v-if="board.can_comment">可评论</span>
             </div>
           </div>
           <RouterLink
-            v-if="board.allow_guest_posting || auth.isAuthenticated"
+            v-if="board.can_post"
             :to="`/b/${board.slug}/new`"
             data-slot="button"
             :class="buttonVariants({ variant: 'default', size: 'lg' })"

@@ -12,9 +12,16 @@ import { onMounted, ref } from 'vue';
 
 import { createBoard, deleteBoard, listAdminBoards, updateBoard } from '@/api/boards';
 import { ApiError } from '@/api/client';
-import type { Board } from '@/api/types';
+import type { Board, BoardCapability, BoardPermissions, BoardRole } from '@/api/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { useConfirm } from '@/composables/useConfirm';
 
 const confirm = useConfirm();
@@ -23,23 +30,36 @@ interface BoardForm {
   slug: string;
   name: string;
   description: string;
-  is_public: boolean;
-  allow_guest_posting: boolean;
-  allow_guest_voting: boolean;
-  allow_guest_commenting: boolean;
+  permissions: BoardPermissions;
 }
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])$/;
+
+const CAPABILITIES: { key: BoardCapability; label: string }[] = [
+  { key: 'post', label: '发布反馈' },
+  { key: 'vote', label: '投票' },
+  { key: 'comment', label: '评论' },
+];
+
+// 角色是单调阶梯：选了「谁都能」，登录用户与管理员自然也能。
+const ROLE_OPTIONS: { value: BoardRole; label: string }[] = [
+  { value: 'anonymous', label: '谁都能' },
+  { value: 'user', label: '仅登录用户' },
+  { value: 'admin', label: '仅管理员' },
+];
+
+const ROLE_LABEL: Record<BoardRole, string> = {
+  anonymous: '谁都能',
+  user: '仅登录用户',
+  admin: '仅管理员',
+};
 
 function emptyForm(): BoardForm {
   return {
     slug: '',
     name: '',
     description: '',
-    is_public: true,
-    allow_guest_posting: true,
-    allow_guest_voting: true,
-    allow_guest_commenting: true,
+    permissions: { post: 'anonymous', vote: 'anonymous', comment: 'anonymous' },
   };
 }
 
@@ -79,10 +99,7 @@ function openEdit(board: Board): void {
     slug: board.slug,
     name: board.name,
     description: board.description ?? '',
-    is_public: board.is_public,
-    allow_guest_posting: board.allow_guest_posting,
-    allow_guest_voting: board.allow_guest_voting,
-    allow_guest_commenting: board.allow_guest_commenting,
+    permissions: { ...board.permissions },
   };
   formOpen.value = true;
   actionError.value = '';
@@ -113,10 +130,7 @@ async function save(): Promise<void> {
     slug,
     name,
     description: form.value.description.trim() || null,
-    is_public: form.value.is_public,
-    allow_guest_posting: form.value.allow_guest_posting,
-    allow_guest_voting: form.value.allow_guest_voting,
-    allow_guest_commenting: form.value.allow_guest_commenting,
+    permissions: form.value.permissions,
   };
   try {
     if (editingId.value === null) {
@@ -206,27 +220,41 @@ onMounted(load);
         />
       </label>
 
-      <div class="board-admin-flags">
-        <label class="env-toggle">
-          <input v-model="form.is_public" type="checkbox" />
-          公开看板
-        </label>
-        <label class="env-toggle">
-          <input v-model="form.allow_guest_posting" type="checkbox" />
-          允许匿名发布
-        </label>
-        <label class="env-toggle">
-          <input v-model="form.allow_guest_voting" type="checkbox" />
-          允许匿名投票
-        </label>
-        <label class="env-toggle">
-          <input v-model="form.allow_guest_commenting" type="checkbox" />
-          允许匿名评论
-        </label>
+      <div class="flex flex-col gap-3 rounded-lg border border-border px-3 py-3">
+        <div
+          v-for="capability in CAPABILITIES"
+          :key="capability.key"
+          class="flex items-center justify-between gap-3"
+        >
+          <span class="text-muted-foreground">{{ capability.label }}</span>
+          <Select
+            :model-value="form.permissions[capability.key]"
+            @update:model-value="(value) => (form.permissions[capability.key] = value as BoardRole)"
+          >
+            <SelectTrigger size="sm" class="w-36" :aria-label="`${capability.label}权限`">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="option in ROLE_OPTIONS"
+                :key="option.value"
+                :value="option.value"
+                size="sm"
+              >
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <p class="text-xs text-muted-foreground">
+          角色是单调阶梯：谁都能做 ⇒ 登录用户也能做 ⇒ 管理员恒可；管理员不受这些开关约束。
+        </p>
       </div>
 
       <div class="compose-actions">
-        <span class="board-admin-hint">未公开看板不会出现在前台列表，但管理员仍可直接访问。</span>
+        <span class="board-admin-hint"
+          >所有看板都对所有人可见，这里的开关只约束新增的发布 / 投票 / 评论。</span
+        >
         <div class="compose-buttons">
           <Button type="button" @click="closeForm" variant="ghost" size="lg">取消</Button>
           <Button type="submit" :disabled="saving" variant="default" size="lg">
@@ -255,14 +283,13 @@ onMounted(load);
           <div class="board-admin-title">
             <h2>{{ board.name }}</h2>
             <span class="board-slug">/{{ board.slug }}</span>
-            <span v-if="!board.is_public" class="anon-badge">未公开</span>
           </div>
           <p class="board-admin-desc">{{ board.description ?? '暂无描述' }}</p>
           <div class="board-admin-meta">
             <span>{{ board.post_count }} 条反馈</span>
-            <span>{{ board.allow_guest_posting ? '允许匿名发布' : '仅登录发布' }}</span>
-            <span>{{ board.allow_guest_voting ? '允许匿名投票' : '仅登录投票' }}</span>
-            <span>{{ board.allow_guest_commenting ? '允许匿名评论' : '仅登录评论' }}</span>
+            <span v-for="capability in CAPABILITIES" :key="capability.key">
+              {{ capability.label }}：{{ ROLE_LABEL[board.permissions[capability.key]] }}
+            </span>
           </div>
         </div>
         <div class="board-admin-actions">

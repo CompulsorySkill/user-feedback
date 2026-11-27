@@ -5,6 +5,7 @@ import type {
   AuthorFacet,
   Board,
   BoardInput,
+  BoardPermissions,
   Page,
   PostCreateInput,
   PostDetail,
@@ -57,10 +58,8 @@ export interface BoardUpdateInput {
   slug?: string;
   name?: string;
   description?: string | null;
-  is_public?: boolean;
-  allow_guest_posting?: boolean;
-  allow_guest_voting?: boolean;
-  allow_guest_commenting?: boolean;
+  /** 只改传入的能力，其余保持原阈值。 */
+  permissions?: Partial<BoardPermissions>;
 }
 
 export function listAdminBoards(): Promise<Board[]> {

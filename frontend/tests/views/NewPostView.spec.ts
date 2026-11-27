@@ -52,10 +52,10 @@ function board(overrides: Partial<Board> = {}): Board {
     slug: 'product',
     name: '功能需求',
     description: null,
-    is_public: true,
-    allow_guest_posting: true,
-    allow_guest_voting: true,
-    allow_guest_commenting: true,
+    permissions: { post: 'anonymous', vote: 'anonymous', comment: 'anonymous' },
+    can_post: true,
+    can_vote: true,
+    can_comment: true,
     post_count: 3,
     created_at: '2026-03-01T12:00:00Z',
     ...overrides,
@@ -101,7 +101,7 @@ describe('NewPostView 看板选择', () => {
     mocks.listBoards.mockResolvedValue([
       board(),
       board({ id: 2, slug: 'bugs', name: '问题反馈' }),
-      board({ id: 3, slug: 'internal', name: '内部看板', allow_guest_posting: false }),
+      board({ id: 3, slug: 'internal', name: '内部看板', can_post: false }),
     ]);
     mocks.listBuiltinTags.mockResolvedValue([]);
     mocks.createPost.mockResolvedValue({ id: 'post-1' });
@@ -112,7 +112,7 @@ describe('NewPostView 看板选择', () => {
     document.body.innerHTML = '';
   });
 
-  it('从 /new 进入时默认第一个可匿名发布的看板，隐藏需登录的看板', async () => {
+  it('从 /new 进入时默认第一个可发布的看板，隐藏不可发布的看板', async () => {
     const wrapper = mountView();
     await flushPromises();
 
@@ -198,12 +198,12 @@ describe('NewPostView 看板选择', () => {
     wrapper.unmount();
   });
 
-  it('进入需登录的看板时保留选择并禁用发布', async () => {
+  it('进入不可发布的看板时保留选择并禁用发布', async () => {
     mocks.params = { slug: 'internal' };
     const wrapper = mountView();
     await flushPromises();
 
-    expect(wrapper.text()).toContain('该看板已关闭匿名发布');
+    expect(wrapper.text()).toContain('该看板当前不允许你的身份发布反馈');
     expect(triggerText(wrapper)).toBe('内部看板');
     expect(await openBoardOptions(wrapper)).toEqual(['功能需求', '问题反馈', '内部看板']);
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeDefined();

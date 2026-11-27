@@ -19,7 +19,7 @@ import {
 
 const confirm = useConfirm();
 
-const props = defineProps<{ postId: string; closed: boolean }>();
+const props = defineProps<{ postId: string; closed: boolean; closedHint?: string }>();
 const emit = defineEmits<{ count: [number] }>();
 
 const auth = useAuthStore();
@@ -175,6 +175,8 @@ async function removeComment(node: CommentNodeData): Promise<void> {
       <p v-if="error" class="inline-error">{{ error }}</p>
     </form>
 
-    <p v-else class="notice notice-closed">反馈已关闭，不再接受新评论。</p>
+    <p v-else class="notice notice-closed">
+      {{ props.closedHint ?? '反馈已关闭，不再接受新评论。' }}
+    </p>
   </section>
 </template>

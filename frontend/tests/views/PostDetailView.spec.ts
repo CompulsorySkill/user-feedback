@@ -18,7 +18,16 @@ vi.mock('vue-router', () => ({
 }));
 vi.mock('@/api/posts', () => ({ getPost: mocks.getPost, deletePost: mocks.deletePost }));
 vi.mock('@/components/CommentSection.vue', () => ({
-  default: { template: '<div class="comments-stub" />' },
+  default: {
+    props: ['postId', 'closed', 'closedHint'],
+    template: '<div class="comments-stub" :data-closed="closed" :data-hint="closedHint" />',
+  },
+}));
+vi.mock('@/components/VoteButton.vue', () => ({
+  default: {
+    props: ['postId', 'initialCount', 'disabled'],
+    template: '<button class="vote-stub" :data-disabled="disabled" />',
+  },
 }));
 vi.mock('@/components/PostTimeline.vue', () => ({
   default: { template: '<div class="timeline-stub" />' },
@@ -57,6 +66,8 @@ function detail(overrides: Partial<PostDetail> = {}): PostDetail {
     contact: null,
     can_edit: false,
     can_close: false,
+    can_vote: true,
+    can_comment: true,
     timeline: [],
     task: null,
     can_accept_task: false,
@@ -159,6 +170,33 @@ describe('PostDetailView 同看板侧栏', () => {
     const wrapper = await mountView();
 
     expect(wrapper.text()).not.toContain('联系方式');
+  });
+
+  it('看板不允许时禁用投票并提示', async () => {
+    mocks.getPost.mockResolvedValue(detail({ can_vote: false }));
+    const wrapper = await mountView();
+
+    expect(wrapper.get('.vote-stub').attributes('data-disabled')).toBe('true');
+    expect(wrapper.text()).toContain('该看板当前不允许你的身份投票');
+  });
+
+  it('看板不允许时收起评论框并说明原因', async () => {
+    mocks.getPost.mockResolvedValue(detail({ can_comment: false }));
+    const wrapper = await mountView();
+
+    const comments = wrapper.get('.comments-stub');
+    expect(comments.attributes('data-closed')).toBe('true');
+    expect(comments.attributes('data-hint')).toBe('该看板当前不允许你的身份评论');
+  });
+
+  it('反馈关闭时优先提示已关闭', async () => {
+    mocks.getPost.mockResolvedValue(
+      detail({ status: 'closed', can_vote: true, can_comment: true }),
+    );
+    const wrapper = await mountView();
+
+    expect(wrapper.get('.vote-stub').attributes('data-disabled')).toBe('true');
+    expect(wrapper.get('.comments-stub').attributes('data-hint')).toBeUndefined();
   });
 
   it('看板只有这一条反馈时显示空态', async () => {

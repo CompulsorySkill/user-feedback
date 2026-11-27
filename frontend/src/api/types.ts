@@ -1,12 +1,21 @@
+/** 看板能力 → 所需的最低角色。管理员恒可，因此没有比 admin 更高的档。 */
+export type BoardRole = 'anonymous' | 'user' | 'admin';
+
+export type BoardCapability = 'post' | 'vote' | 'comment';
+
+export type BoardPermissions = Record<BoardCapability, BoardRole>;
+
 export interface Board {
   id: number;
   slug: string;
   name: string;
   description: string | null;
-  is_public: boolean;
-  allow_guest_posting: boolean;
-  allow_guest_voting: boolean;
-  allow_guest_commenting: boolean;
+  /** 看板配置的阈值（与看者无关）。 */
+  permissions: BoardPermissions;
+  /** 服务端按当前身份算好的能力位，只用于入口显隐。 */
+  can_post: boolean;
+  can_vote: boolean;
+  can_comment: boolean;
   post_count: number;
   created_at: string;
 }
@@ -15,10 +24,7 @@ export interface BoardInput {
   slug: string;
   name: string;
   description: string | null;
-  is_public: boolean;
-  allow_guest_posting: boolean;
-  allow_guest_voting: boolean;
-  allow_guest_commenting: boolean;
+  permissions: BoardPermissions;
 }
 
 export interface BoardRef {
@@ -105,6 +111,9 @@ export interface PostDetail extends PostSummary {
   /** 服务端算好的能力位：前端只用于入口显隐，权限判定仍以接口为准。 */
   can_edit: boolean;
   can_close: boolean;
+  /** 看板层面的许可；按钮仍需自己判断反馈是否 `closed`。 */
+  can_vote: boolean;
+  can_comment: boolean;
   timeline: PostTimelineEvent[];
   task: PostTaskInfo | null;
   can_accept_task: boolean;
