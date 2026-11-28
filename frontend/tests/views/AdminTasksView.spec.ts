@@ -17,6 +17,9 @@ import AdminTasksView from '@/views/AdminTasksView.vue';
 // RouterLink 在测试里换成同构 <a>，用 data-to 定位链接
 const RouterLinkStub = { props: ['to'], template: '<a :data-to="to"><slot /></a>' };
 
+/** 筛选下拉在模板里的顺序：范围 / 任务状态 / 反馈状态 / 看板。 */
+const SELECT = { scope: 0, taskState: 1, closed: 2, board: 3 } as const;
+
 function board(overrides: Partial<Board> = {}): Board {
   return {
     id: 1,
@@ -56,7 +59,7 @@ describe('AdminTasksView 任务面板', () => {
     document.body.innerHTML = '';
   });
 
-  it('首屏列出被 @ 的反馈与任务状态，并链接到详情', async () => {
+  it('首屏默认只看与我相关且未关闭的反馈，并链接到详情', async () => {
     mocks.listAdminTasks.mockResolvedValue({ items: [task()], next_cursor: null });
     const wrapper = mount(AdminTasksView, {
       global: { stubs: { RouterLink: RouterLinkStub } },
@@ -64,7 +67,13 @@ describe('AdminTasksView 任务面板', () => {
     await flushPromises();
 
     expect(mocks.listAdminTasks).toHaveBeenCalledWith(
-      expect.objectContaining({ limit: 30, taskState: null, board: null }),
+      expect.objectContaining({
+        limit: 30,
+        scope: 'mine',
+        includeClosed: false,
+        taskState: null,
+        board: null,
+      }),
     );
     expect(wrapper.text()).toContain('导出功能坏了');
     expect(wrapper.text()).toContain('功能需求');
@@ -92,6 +101,36 @@ describe('AdminTasksView 任务面板', () => {
     expect(wrapper.text()).toContain('Alice');
   });
 
+  it('切到全部任务时发送 scope=all，未提及我的行标「未提及我」', async () => {
+    mocks.listAdminTasks
+      .mockResolvedValueOnce({ items: [task()], next_cursor: 'cursor-1' })
+      .mockResolvedValue({
+        items: [task({ mentioned_at: null })],
+        next_cursor: null,
+      });
+    const wrapper = mount(AdminTasksView);
+    await flushPromises();
+
+    wrapper.findAllComponents(Select)[SELECT.scope]!.vm.$emit('update:model-value', 'all');
+    await flushPromises();
+
+    const lastCall = mocks.listAdminTasks.mock.calls.at(-1)?.[0];
+    expect(lastCall).toMatchObject({ scope: 'all', includeClosed: false });
+    expect(lastCall).not.toHaveProperty('before');
+    expect(wrapper.text()).toContain('未提及我');
+  });
+
+  it('打开「全部状态」后带上 include_closed', async () => {
+    mocks.listAdminTasks.mockResolvedValue({ items: [], next_cursor: null });
+    const wrapper = mount(AdminTasksView);
+    await flushPromises();
+
+    wrapper.findAllComponents(Select)[SELECT.closed]!.vm.$emit('update:model-value', 'all');
+    await flushPromises();
+
+    expect(mocks.listAdminTasks.mock.calls.at(-1)?.[0]).toMatchObject({ includeClosed: true });
+  });
+
   it('切换任务状态筛选时丢弃旧游标并重新加载', async () => {
     mocks.listAdminTasks
       .mockResolvedValueOnce({ items: [task()], next_cursor: 'cursor-1' })
@@ -99,13 +138,13 @@ describe('AdminTasksView 任务面板', () => {
     const wrapper = mount(AdminTasksView);
     await flushPromises();
 
-    wrapper.findAllComponents(Select)[0]!.vm.$emit('update:model-value', 'done');
+    wrapper.findAllComponents(Select)[SELECT.taskState]!.vm.$emit('update:model-value', 'done');
     await flushPromises();
 
     const lastCall = mocks.listAdminTasks.mock.calls.at(-1)?.[0];
     expect(lastCall).toMatchObject({ taskState: 'done' });
     expect(lastCall).not.toHaveProperty('before');
-    expect(wrapper.text()).toContain('还没有人 @ 你');
+    expect(wrapper.text()).toContain('没有符合当前筛选条件');
   });
 
   it('按看板筛选时带上 board 参数', async () => {
@@ -113,9 +152,29 @@ describe('AdminTasksView 任务面板', () => {
     const wrapper = mount(AdminTasksView);
     await flushPromises();
 
-    wrapper.findAllComponents(Select)[1]!.vm.$emit('update:model-value', 'product');
+    wrapper.findAllComponents(Select)[SELECT.board]!.vm.$emit('update:model-value', 'product');
     await flushPromises();
 
     expect(mocks.listAdminTasks.mock.calls.at(-1)?.[0]).toMatchObject({ board: 'product' });
+  });
+
+  it('重置把范围与反馈状态恢复默认', async () => {
+    mocks.listAdminTasks.mockResolvedValue({ items: [], next_cursor: null });
+    const wrapper = mount(AdminTasksView);
+    await flushPromises();
+
+    wrapper.findAllComponents(Select)[SELECT.scope]!.vm.$emit('update:model-value', 'all');
+    wrapper.findAllComponents(Select)[SELECT.closed]!.vm.$emit('update:model-value', 'all');
+    await flushPromises();
+
+    const reset = wrapper.findAll('button').find((button) => button.text().includes('重置'));
+    expect(reset).toBeTruthy();
+    await reset!.trigger('click');
+    await flushPromises();
+
+    expect(mocks.listAdminTasks.mock.calls.at(-1)?.[0]).toMatchObject({
+      scope: 'mine',
+      includeClosed: false,
+    });
   });
 });

@@ -306,14 +306,17 @@ export interface StatsSummary {
 /** 任务状态：没有 post_tasks 行 = pending，有行且未完成 = active。 */
 export type TaskState = 'pending' | 'active' | 'done';
 
-/** 管理员任务面板的一行：@ 了我的反馈 + 任务进度。 */
+/** 任务面板范围：mine = 与我相关（被提及 / 我接下的），all = 全站任务。 */
+export type TaskScope = 'mine' | 'all';
+
+/** 管理员任务面板的一行：反馈 + 任务进度（全站视角下我没被提及，`mentioned_at` 为 null）。 */
 export interface AdminTaskItem {
   post_id: string;
   title: string;
   board_slug: string;
   board_name: string;
   status: PostStatus;
-  mentioned_at: string;
+  mentioned_at: string | null;
   task_state: TaskState;
   assignee_name: string | null;
   accepted_at: string | null;

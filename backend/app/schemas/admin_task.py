@@ -1,4 +1,4 @@
-"""管理员任务面板：只看「@ 了我」的反馈及其任务状态。"""
+"""管理员任务面板：反馈与任务进度（默认只看与我相关的未关闭反馈）。"""
 
 from __future__ import annotations
 
@@ -20,7 +20,8 @@ class AdminTaskItem(UTCModel):
     board_slug: str
     board_name: str
     status: PostStatus
-    mentioned_at: datetime
+    # 当前管理员第一次被这篇反馈 @ 的时间；全站视角下没被 @ 就是 None。
+    mentioned_at: datetime | None = None
     task_state: TaskState
     assignee_name: str | None = None
     accepted_at: datetime | None = None

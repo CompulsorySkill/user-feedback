@@ -1,11 +1,20 @@
-"""管理员任务面板：列出被 @ 的反馈与其任务进度（只读）。"""
+"""管理员任务面板：列出反馈与其任务进度（默认只看与我相关的未关闭反馈）。"""
 
 from __future__ import annotations
 
 from app.core.pagination import decode_cursor, encode_cursor
-from app.repositories.post_mentions import PostMentionRepository
+from app.repositories.post_mentions import PostMentionRepository, TaskScope
 from app.schemas.admin_task import AdminTaskItem, TaskState
 from app.schemas.common import Page
+from app.schemas.post import PostStatus
+
+# 默认只看未关闭的反馈；`include_closed` 打开后不限状态。
+UNCLOSED_STATUSES: tuple[PostStatus, ...] = (
+    "open",
+    "planned",
+    "in_progress",
+    "completed",
+)
 
 
 class AdminTaskService:
@@ -15,16 +24,20 @@ class AdminTaskService:
     async def list_page(
         self,
         *,
-        user_id: int,
+        viewer_id: int,
         limit: int,
+        scope: TaskScope = "mine",
         cursor_raw: str | None = None,
         task_state: TaskState | None = None,
         board_slug: str | None = None,
+        include_closed: bool = False,
     ) -> Page[AdminTaskItem]:
         cursor = decode_cursor(cursor_raw)
-        rows = await self.mentions.list_for_user(
-            user_id,
+        rows = await self.mentions.list_tasks(
+            viewer_id,
             limit=limit + 1,
+            scope=scope,
+            statuses=None if include_closed else UNCLOSED_STATUSES,
             task_state=task_state,
             board_slug=board_slug,
             cursor=cursor,

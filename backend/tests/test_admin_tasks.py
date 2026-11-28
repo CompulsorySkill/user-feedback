@@ -1,4 +1,4 @@
-"""管理员任务面板：只列出「@ 了我」的反馈，并带任务进度。"""
+"""管理员任务面板：默认只看「我的未关闭任务」，可选择全站 / 含已关闭。"""
 
 from __future__ import annotations
 
@@ -193,6 +193,107 @@ async def test_editing_content_drops_mention(client: AsyncClient, sqlite_conn) -
     )
     assert response.status_code == 200, response.text
     assert (await client.get("/api/v1/admin/tasks")).json()["items"] == []
+
+
+async def test_scope_all_lists_every_task(client: AsyncClient, sqlite_conn) -> None:
+    admin_a = insert_user(
+        sqlite_conn, email="a@example.com", display_name="A", role="admin"
+    )
+    admin_b = insert_user(
+        sqlite_conn, email="b@example.com", display_name="B", role="admin"
+    )
+    board_id = insert_board(sqlite_conn)
+    insert_post(
+        sqlite_conn,
+        board_id=board_id,
+        title="只提了 B",
+        created_at=BASE + timedelta(hours=2),
+        content=mention_doc(admin_b),
+    )
+    insert_post(
+        sqlite_conn,
+        board_id=board_id,
+        title="只提了 A",
+        created_at=BASE + timedelta(hours=1),
+        content=mention_doc(admin_a),
+    )
+    # 没人被 @ 的反馈没有任务可言，全站视角也不该出现。
+    insert_post(sqlite_conn, board_id=board_id, title="没人被提及", created_at=BASE)
+
+    await login(client, "a@example.com")
+    body = (await client.get("/api/v1/admin/tasks", params={"scope": "all"})).json()
+    assert [item["title"] for item in body["items"]] == ["只提了 B", "只提了 A"]
+    assert body["items"][0]["mentioned_at"] is None
+    assert body["items"][1]["mentioned_at"] is not None
+
+
+async def test_default_skips_closed_posts(client: AsyncClient, sqlite_conn) -> None:
+    admin_a = insert_user(
+        sqlite_conn, email="a@example.com", display_name="A", role="admin"
+    )
+    board_id = insert_board(sqlite_conn)
+    insert_post(
+        sqlite_conn,
+        board_id=board_id,
+        title="已关闭",
+        status="closed",
+        created_at=BASE + timedelta(hours=1),
+        content=mention_doc(admin_a),
+    )
+    insert_post(
+        sqlite_conn,
+        board_id=board_id,
+        title="未关闭",
+        created_at=BASE,
+        content=mention_doc(admin_a),
+    )
+
+    await login(client, "a@example.com")
+    default_titles = [
+        item["title"]
+        for item in (await client.get("/api/v1/admin/tasks")).json()["items"]
+    ]
+    assert default_titles == ["未关闭"]
+
+    with_closed = await client.get(
+        "/api/v1/admin/tasks", params={"include_closed": "true"}
+    )
+    assert [item["title"] for item in with_closed.json()["items"]] == [
+        "已关闭",
+        "未关闭",
+    ]
+
+
+async def test_my_scope_keeps_task_after_mention_removed(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    admin_a = insert_user(
+        sqlite_conn, email="a@example.com", display_name="A", role="admin"
+    )
+    board_id = insert_board(sqlite_conn)
+    post_id = insert_post(
+        sqlite_conn,
+        board_id=board_id,
+        title="我接下的",
+        created_at=BASE,
+        content=mention_doc(admin_a),
+    )
+
+    await login(client, "a@example.com")
+    accepted = await client.post(f"/api/v1/posts/{post_id}/task/accept")
+    assert accepted.status_code == 200, accepted.text
+
+    edited = await client.patch(
+        f"/api/v1/posts/{post_id}",
+        json={"content": {"type": "doc", "content": [{"type": "paragraph"}]}},
+    )
+    assert edited.status_code == 200, edited.text
+
+    # 提及被编辑掉了，但任务是我接的，默认视角仍然看得到它。
+    body = (await client.get("/api/v1/admin/tasks")).json()
+    assert [item["title"] for item in body["items"]] == ["我接下的"]
+    assert body["items"][0]["task_state"] == "active"
+    assert body["items"][0]["mentioned_at"] is None
 
 
 async def test_requires_admin(client: AsyncClient, sqlite_conn) -> None:

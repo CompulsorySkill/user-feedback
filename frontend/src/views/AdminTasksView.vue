@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { IconLoader2, IconRefresh } from '@tabler/icons-vue';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { listAdminTasks } from '@/api/adminTasks';
 import { listBoards } from '@/api/boards';
 import { ApiError } from '@/api/client';
-import type { AdminTaskItem, Board, TaskState } from '@/api/types';
+import type { AdminTaskItem, Board, TaskScope, TaskState } from '@/api/types';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -26,21 +26,60 @@ const TASK_STATES: Array<{ value: TaskState; label: string; hint: string }> = [
   { value: 'done', label: '已完成', hint: '已完成任务' },
 ];
 
+const SCOPES: Array<{ value: TaskScope; label: string }> = [
+  { value: 'mine', label: '与我相关' },
+  { value: 'all', label: '全部任务' },
+];
+
+/** 默认只看未关闭的反馈；切到 all 才能看到已关闭的。 */
+const CLOSED_FILTERS = [
+  { value: 'unclosed', label: '未关闭' },
+  { value: 'all', label: '全部状态' },
+] as const;
+
+type ClosedFilter = (typeof CLOSED_FILTERS)[number]['value'];
+
 const tasks = ref<AdminTaskItem[]>([]);
 const boards = ref<Board[]>([]);
 const nextCursor = ref<string | null>(null);
 const loading = ref(true);
 const loadingMore = ref(false);
 const errorMessage = ref('');
+const scopeFilter = ref<TaskScope>('mine');
 const taskFilter = ref<'all' | TaskState>('all');
+const closedFilter = ref<ClosedFilter>('unclosed');
 const boardFilter = ref('all');
+
+const hasFilter = computed(
+  () =>
+    scopeFilter.value !== 'mine' ||
+    taskFilter.value !== 'all' ||
+    closedFilter.value !== 'unclosed' ||
+    boardFilter.value !== 'all',
+);
+
+const emptyText = computed(() =>
+  hasFilter.value
+    ? '没有符合当前筛选条件的任务。'
+    : '还没有人 @ 你。被提及后，对应反馈会出现在这里。',
+);
 
 function stateLabel(state: TaskState): string {
   return TASK_STATES.find((item) => item.value === state)?.label ?? state;
 }
 
+function onScopeChange(value: unknown): void {
+  scopeFilter.value = String(value ?? 'mine') as TaskScope;
+  void load();
+}
+
 function onTaskChange(value: unknown): void {
   taskFilter.value = String(value ?? 'all') as 'all' | TaskState;
+  void load();
+}
+
+function onClosedChange(value: unknown): void {
+  closedFilter.value = String(value ?? 'unclosed') === 'all' ? 'all' : 'unclosed';
   void load();
 }
 
@@ -49,16 +88,24 @@ function onBoardChange(value: unknown): void {
   void load();
 }
 
+function currentQuery(cursor: string | null = null) {
+  return {
+    limit: PAGE_SIZE,
+    // 首屏不带 before：切换筛选时也走这里，天然丢弃旧游标。
+    ...(cursor ? { before: cursor } : {}),
+    scope: scopeFilter.value,
+    includeClosed: closedFilter.value === 'all',
+    taskState: taskFilter.value === 'all' ? null : taskFilter.value,
+    board: boardFilter.value === 'all' ? null : boardFilter.value,
+  };
+}
+
 /** 切换筛选必须丢旧游标，否则 keyset 会按旧条件下的位置继续取。 */
 async function load(): Promise<void> {
   loading.value = true;
   errorMessage.value = '';
   try {
-    const page = await listAdminTasks({
-      limit: PAGE_SIZE,
-      taskState: taskFilter.value === 'all' ? null : taskFilter.value,
-      board: boardFilter.value === 'all' ? null : boardFilter.value,
-    });
+    const page = await listAdminTasks(currentQuery());
     tasks.value = page.items;
     nextCursor.value = page.next_cursor;
   } catch (error) {
@@ -72,12 +119,7 @@ async function loadMore(): Promise<void> {
   if (!nextCursor.value || loadingMore.value) return;
   loadingMore.value = true;
   try {
-    const page = await listAdminTasks({
-      limit: PAGE_SIZE,
-      before: nextCursor.value,
-      taskState: taskFilter.value === 'all' ? null : taskFilter.value,
-      board: boardFilter.value === 'all' ? null : boardFilter.value,
-    });
+    const page = await listAdminTasks(currentQuery(nextCursor.value));
     const seen = new Set(tasks.value.map((item) => item.post_id));
     tasks.value = [...tasks.value, ...page.items.filter((item) => !seen.has(item.post_id))];
     nextCursor.value = page.next_cursor;
@@ -89,7 +131,9 @@ async function loadMore(): Promise<void> {
 }
 
 async function reset(): Promise<void> {
+  scopeFilter.value = 'mine';
   taskFilter.value = 'all';
+  closedFilter.value = 'unclosed';
   boardFilter.value = 'all';
   await load();
 }
@@ -110,12 +154,25 @@ onMounted(async () => {
       <p class="eyebrow">Admin</p>
       <h1>任务管理</h1>
       <p class="hero-lead">
-        这里列出正文或评论里 @ 了你的反馈，以及它们的任务进度。只看得到提及自己的反馈；
-        反馈的接受与完成仍在详情页操作。
+        默认只看与你相关（被 @ 或你接下的）且未关闭的反馈。切到「全部任务」可以查看全站任务，
+        需要时再打开「全部状态」把已关闭的反馈也列出来；接受与完成仍在详情页操作。
       </p>
     </header>
 
     <div class="admin-toolbar">
+      <label class="admin-filter">
+        <span class="field-label">范围</span>
+        <Select :model-value="scopeFilter" @update:model-value="onScopeChange">
+          <SelectTrigger size="sm" class="min-w-[140px]" aria-label="按范围筛选">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="item in SCOPES" :key="item.value" :value="item.value" size="sm">
+              {{ item.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
       <label class="admin-filter">
         <span class="field-label">任务状态</span>
         <Select :model-value="taskFilter" @update:model-value="onTaskChange">
@@ -125,6 +182,24 @@ onMounted(async () => {
           <SelectContent>
             <SelectItem value="all" size="sm">全部任务</SelectItem>
             <SelectItem v-for="item in TASK_STATES" :key="item.value" :value="item.value" size="sm">
+              {{ item.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </label>
+      <label class="admin-filter">
+        <span class="field-label">反馈状态</span>
+        <Select :model-value="closedFilter" @update:model-value="onClosedChange">
+          <SelectTrigger size="sm" class="min-w-[160px]" aria-label="按反馈状态筛选">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem
+              v-for="item in CLOSED_FILTERS"
+              :key="item.value"
+              :value="item.value"
+              size="sm"
+            >
               {{ item.label }}
             </SelectItem>
           </SelectContent>
@@ -144,13 +219,7 @@ onMounted(async () => {
           </SelectContent>
         </Select>
       </label>
-      <Button
-        v-if="taskFilter !== 'all' || boardFilter !== 'all'"
-        type="button"
-        variant="outline"
-        size="lg"
-        @click="reset"
-      >
+      <Button v-if="hasFilter" type="button" variant="outline" size="lg" @click="reset">
         <IconRefresh :size="14" :stroke-width="2" /> 重置
       </Button>
     </div>
@@ -182,7 +251,8 @@ onMounted(async () => {
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span>{{ task.board_name }}</span>
             <StatusBadge :status="task.status" />
-            <span>@ 于 {{ formatDateTime(task.mentioned_at) }}</span>
+            <span v-if="task.mentioned_at">@ 于 {{ formatDateTime(task.mentioned_at) }}</span>
+            <span v-else>未提及我</span>
           </div>
         </div>
         <div class="flex shrink-0 flex-col items-end gap-1 text-xs">
@@ -210,7 +280,7 @@ onMounted(async () => {
 
       <Empty v-if="tasks.length === 0" data-empty-tasks>
         <EmptyHeader>
-          <EmptyTitle>还没有人 @ 你。被提及后，对应反馈会出现在这里。</EmptyTitle>
+          <EmptyTitle>{{ emptyText }}</EmptyTitle>
         </EmptyHeader>
       </Empty>
 

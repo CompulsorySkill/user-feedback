@@ -35,7 +35,7 @@
 | 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） | 任意流转（含重开） |
 | 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
 | 查看用户目录 | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 查看任务面板（只看被 @ 的反馈） | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 查看任务面板 | ❌ | ❌ | ❌ | ✅（默认只看与自己相关且未关闭） | ✅ |
 | 查看数据统计（全站计数与分布） | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 维护内置标签 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 查看审计日志 / 清理上传对象 | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -383,7 +383,7 @@ keyset 分页。响应：
 
 ## 10. 任务面板
 
-`GET /api/v1/admin/tasks?limit=30&before=&task_state=&board=`（管理员）
+`GET /api/v1/admin/tasks?limit=30&before=&scope=mine&task_state=&board=&include_closed=`（管理员）
 
 ```json
 {
@@ -405,15 +405,20 @@ keyset 分页。响应：
 }
 ```
 
-- **只看得到提及自己的反馈**：正文或评论里 `mention` 节点的 `id` 等于当前管理员；
-  别人的提及不可见，也不存在「全站任务」视图。
+- **默认只看与自己相关且未关闭的反馈**：与自己相关 = 正文或评论里 `mention` 节点的 `id`
+  等于当前管理员（`post_mentions`），或该反馈的任务由当前管理员接受。
+- `scope=mine`（默认）/ `scope=all`：`all` 列出全站任务（有人被 @ 或已被接受的反馈）；
+  没人被 @ 的反馈没有任务可言，任何范围都不返回。
+- `include_closed`：默认 `false`，即排除 `status=closed` 的反馈；传 `true` 时不限反馈状态。
 - `task_state`：`pending`（没有 `post_tasks` 行）/ `active`（已接受未完成）/ `done`（已完成）；
   同名查询参数用于筛选。
-- `mentioned_at` 是该管理员第一次被这篇反馈 @ 的时间；重复 @ 不叠加。
+- `mentioned_at` 是该管理员第一次被这篇反馈 @ 的时间；重复 @ 不叠加。全站视角下
+  自己没被 @ 的行为 `null`（例如只看得到别人被 @ 的反馈）。
 - `board` 按看板 slug 筛选；排序固定为反馈 `created_at` 倒序，`before` 传上一页
   `next_cursor`（无效游标 `400 INVALID_CURSOR`）。筛选条件变化必须丢弃旧游标。
 - 提及来自投影表 `post_mentions`：发帖、编辑正文、新增评论、删除评论时同步；
-  编辑掉 @ 或删掉含 @ 的评论后，该反馈会从面板消失（已存在的任务与时间线不受影响）。
+  编辑掉 @ 或删掉含 @ 的评论后，该反馈会从「与我相关」里消失（已接下的任务与时间线
+  不受影响，任务接受者仍看得到）。
 - 本接口只读：接受 / 完成任务仍在 `POST /v1/posts/{id}/task/accept|complete`。
 
 ## 11. 审计日志
@@ -525,7 +530,7 @@ keyset 分页。响应：
 | GET | `/v1/admin/stats` | 管理员；数据统计（`days` 只收 7 / 30 / 90，默认 30） |
 | GET | `/v1/admin/users` | 管理员；用户目录（`q=` / `role=` 支持三值 / `before_id=`） |
 | PATCH | `/v1/admin/users/{id}/role` | 系统管理员；`{role:"user"|"admin"}`，目标为系统管理员时 409 |
-| GET | `/v1/admin/tasks` | 管理员；被 @ 的反馈与任务状态（`task_state=` / `board=` / `before=`） |
+| GET | `/v1/admin/tasks` | 管理员；反馈与任务状态（`scope=` / `task_state=` / `board=` / `include_closed=` / `before=`） |
 | POST | `/v1/admin/uploads/cleanup` | 管理员；清理未引用上传对象 |
 | POST | `/v1/admin/tags` | 管理员；新增内置标签 |
 | DELETE | `/v1/admin/tags/{id}` | 管理员；删除标签并解除帖子关联 |
