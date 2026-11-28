@@ -132,6 +132,7 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | `/b/:slug/new`、`/new` | 发布反馈 |
 | `/post/:id`、`/post/:id/edit` | 反馈详情 / 编辑 |
 | `/announcements`、`/changelog` | 公告与更新日志 |
+| `/admin/stats` | 数据统计：指标卡 + 新增趋势 / 状态分布 / 看板分布，`?days=` 取 7 / 30 / 90 |
 | `/admin/*` | 管理员页面（非管理员 404） |
 
 ## 已实现接口
@@ -146,6 +147,7 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | POST | `/api/v1/boards/{slug}/posts` | 发布反馈（`201`，匿名或登录）；可带自定义昵称、浏览器环境信息与标签（≤5 个） |
 | GET | `/api/v1/site` | 站点配置（当前为 `APP_NAME`） |
 | GET | `/api/v1/admins` | 可 @ 提及的管理员名单（`id` + 展示名，公开，不含邮箱） |
+| GET | `/api/v1/admin/stats?days=` | 数据统计（管理员）：计数、零填充趋势、活跃用户与 Top 5、任务概览、状态与看板分布 |
 | GET | `/api/v1/tags` | 内置标签列表（含使用数）；`include_custom=true` 返回全部标签，`board=<slug>` 把使用数限定在该看板 |
 | GET | `/api/v1/admin/tags` | 全部标签（管理员） |
 | POST | `/api/v1/admin/tags` | 新增内置标签（管理员） |

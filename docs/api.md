@@ -36,6 +36,7 @@
 | 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
 | 查看用户目录 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 查看任务面板（只看被 @ 的反馈） | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 查看数据统计（全站计数与分布） | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 维护内置标签 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 查看审计日志 / 清理上传对象 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 更新日志写 / 发布 | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -463,6 +464,50 @@ keyset 分页。响应：
 - 响应**按身份过滤**：不可查看看板的反馈不出现在 `recent_posts` 里，`counts` 也只统计可见看板
   （否则总数会泄露隐藏看板的存在）。看板列表本身要看 `GET /v1/boards`。
 
+## 11.6 数据统计（管理员）
+
+`GET /v1/admin/stats?days=30` 是统计页唯一的读接口，一次返回指标卡与三张图的数据。
+`days` 只接受 **7 / 30 / 90**（默认 30），其余返回 `422 INVALID_STATS_WINDOW`。
+
+| 字段 | 内容 |
+|---|---|
+| `counts` | `posts` 总数 / `unclosed`（`status != closed`）/ `closed` / `recent`（滚动 7×24h，与首页同口径）/ `active_users`（窗口内活跃登录用户数）/ `active_anonymous`（窗口内活跃匿名设备数）/ `tasks_open` / `tasks_done`；**前四项随 `board` 走**，其余与 `board` 无关 |
+| `series` | `[{date, count}]`，**按自然日（UTC）分桶，长度恒等于 `days`**，缺失的日期由服务端零填充；随 `board` 走 |
+| `active_user_series` | `[{date, counts}]`：每日活跃人数**按人拆开**，`counts` 的键为 `u<user_id>` / `anonymous` / `other`；与 `series` 同长度、同样零填充 |
+| `top_users` | `[{user_id, name, actions}]`，窗口内动作数最多的 **Top 5** 登录用户，`actions` = 发帖 + 评论 + 投票；同数按 `user_id` 升序 |
+| `tasks` | `{total, open, done, pending, completion_rate, avg_days}`，见下方任务口径 |
+| `task_series` | `[{date, accepted, completed}]`，按 `accepted_at` / `completed_at` 分天，长度 = `days`、零填充 |
+| `task_assignees` | `[{name, open, done}]`，按任务总数降序的 **Top 5** 负责人（名字用快照，成员被删也还在） |
+| `status_breakdown` | 五个状态**恒定全返回**（缺的填 0），顺序固定 `open / planned / in_progress / completed / closed`；传 `board=` 时**只统计该看板** |
+| `board_breakdown` | `[{slug, name, count}]`，**含 0 反馈的看板**，按 `count` 倒序、`name` 升序；不带描述与权限阈值；**不受 `board` 影响**（否则筛完只剩一根柱子，也正好是下拉的数据源） |
+| `board` | 实际生效的看板筛选 `{slug, name}`；未传或 `slug` 不存在时为 `null` |
+
+两个刻意的取舍（详见 `docs/adr/0003-admin-stats-metrics.md`）：
+
+- **趋势按自然日，不按滚动窗口**：图上要按天对齐刻度，所以窗口是「今天往前 `days-1` 天 + 今天」，
+  从第一天 00:00 起算。`counts.recent` 仍是滚动 7×24h，两个口径并存，别合并。
+- **不做看板可见性过滤**：管理员恒可，隐藏看板下的反馈同样计入四块数据。统计页的意义就是全量；
+  若在这里接 `board_view_condition`，总数会随阈值变动而变，管理员反而看不全。
+- 状态分布、看板分布与 `tasks` 是**全量口径**，不随 `days` 变化（趋势、活跃用户与 `counts.recent` 才随窗口走）。
+  其中状态分布**随 `board` 变**、看板分布与任务不随 —— 窗口与看板是两个正交的筛选维度。
+- **`board` 筛选的是「反馈口径」整组**：`counts` 的前四项、`series`、`status_breakdown` 都只看所选看板。
+  理由很实际——指标卡的「近 7 天新增」与趋势的「共 N 条」本质是同一个数，只筛一个会出现
+  「卡片 11、曲线 3」这种自相矛盾的画面。
+- **`active_user_series` / `top_users` / `tasks` / `board_breakdown` 仍是全站口径**：活跃用户是跨板块
+  去重（看不出「这个看板有多少活跃人」），任务按反馈但归属人不属于看板，看板分布本身就是各看板对比
+  （而且它是下拉的数据源）。这一组在页面上标「全站」。
+- 未知 `board` **不报错**：按未筛处理并在响应里回显 `board: null`，前端据此把该参数从 URL 上摘掉
+  （收藏链接里的看板被删后不该把整页打成错误态）。
+- **活跃用户只算登录用户**：`posts.author_id` / `comments.author_id` / `votes.user_id` 三处合并去重，
+  同一人当天发帖 + 评论 + 投票只算 1；匿名（`*_anonymous_token`）**单独成序列**，按 token 去重后
+  计入 `counts.active_anonymous`，不混进 `active_users`。
+  `active_user_series` 里 Top 5 用户各自一根柱，Top 5 之外的登录用户合并为 `other`，
+  匿名是独立的一项——图与图例能对上。
+- **任务以「反馈」为单位**（`post_tasks` 每篇最多一行）：`total` = 已接受的任务数，`open` = 未完成，
+  `done` = 已完成，`pending` = **被 @ 过但还没有人接受的反馈数**（`post_mentions` 去重 post，
+  排除已有 task 的），`completion_rate` = `done / total`（0..1，`total=0` 时为 0），
+  `avg_days` = 已完成任务的平均耗时（天，一位小数，无已完成任务时为 `null`）。
+
 ## 12. 端点一览
 
 | 方法 | 路径 | 权限 |
@@ -477,6 +522,7 @@ keyset 分页。响应：
 | GET | `/v1/tags` | 公开；内置标签（`include_custom=true` 含用户标签，`board=<slug>` 限定计数范围） |
 | GET | `/v1/admin/tags` | 管理员；全部标签与使用数 |
 | GET | `/v1/admin/audit-logs` | 管理员；审计日志 |
+| GET | `/v1/admin/stats` | 管理员；数据统计（`days` 只收 7 / 30 / 90，默认 30） |
 | GET | `/v1/admin/users` | 管理员；用户目录（`q=` / `role=` 支持三值 / `before_id=`） |
 | PATCH | `/v1/admin/users/{id}/role` | 系统管理员；`{role:"user"|"admin"}`，目标为系统管理员时 409 |
 | GET | `/v1/admin/tasks` | 管理员；被 @ 的反馈与任务状态（`task_state=` / `board=` / `before=`） |

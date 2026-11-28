@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from collections.abc import AsyncIterator, Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -350,3 +350,61 @@ def insert_announcement(
     )
     conn.commit()
     return entry_id.hex
+
+
+def insert_vote(
+    conn: sqlite3.Connection,
+    *,
+    post_id: str,
+    user_id: int | None = None,
+    anonymous_token: str | None = None,
+    created_at: datetime | None = None,
+) -> None:
+    """投票：登录与匿名各一条路径，活跃用户统计只认 `user_id`。"""
+    stamp = (
+        sqlite_timestamp(created_at)
+        if created_at is not None
+        else datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S.%f")
+    )
+    values = (post_id, user_id, anonymous_token, stamp)
+    conn.execute(
+        "INSERT INTO votes (post_id, user_id, anonymous_token, created_at)"
+        " VALUES (?, ?, ?, ?)",
+        values,
+    )
+    conn.commit()
+
+
+def insert_task(
+    conn: sqlite3.Connection,
+    *,
+    post_id: str,
+    assignee_id: int | None,
+    assignee_name: str,
+    accepted_at: datetime,
+    completed_at: datetime | None = None,
+) -> None:
+    stamp = sqlite_timestamp(accepted_at)
+    conn.execute(
+        "INSERT INTO post_tasks (post_id, assignee_id, assignee_name,"
+        " accepted_at, completed_at, created_at, updated_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (
+            post_id,
+            assignee_id,
+            assignee_name,
+            stamp,
+            None if completed_at is None else sqlite_timestamp(completed_at),
+            stamp,
+            stamp,
+        ),
+    )
+    conn.commit()
+
+
+def insert_mention(conn: sqlite3.Connection, *, post_id: str, user_id: int) -> None:
+    conn.execute(
+        "INSERT OR IGNORE INTO post_mentions (post_id, user_id) VALUES (?, ?)",
+        (post_id, user_id),
+    )
+    conn.commit()

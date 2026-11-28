@@ -26,6 +26,7 @@ from app.repositories.comments import CommentRepository
 from app.repositories.post_mentions import PostMentionRepository
 from app.repositories.post_timeline import PostTimelineRepository
 from app.repositories.posts import PostRepository
+from app.repositories.stats import StatsRepository
 from app.repositories.tags import TagRepository
 from app.repositories.uploads import UploadRepository
 from app.repositories.users import UserRepository
@@ -39,6 +40,7 @@ from app.services.comments import CommentService
 from app.services.dashboard import DashboardService
 from app.services.mentions import MentionService
 from app.services.posts import PostService
+from app.services.stats import StatsService
 from app.services.tags import TagService
 from app.services.upload_cleanup import UploadCleanupService
 from app.services.uploads import UploadService
@@ -185,6 +187,20 @@ def resolve_write_identity(
 
 def get_board_service(session: SessionDep, boards: BoardRepoDep) -> BoardService:
     return BoardService(session, boards)
+
+
+def get_stats_repository(session: SessionDep) -> StatsRepository:
+    return StatsRepository(session)
+
+
+StatsRepoDep = Annotated[StatsRepository, Depends(get_stats_repository)]
+
+
+def get_stats_service(session: SessionDep, stats: StatsRepoDep) -> StatsService:
+    return StatsService(session, stats)
+
+
+StatsServiceDep = Annotated[StatsService, Depends(get_stats_service)]
 
 
 def get_dashboard_service(

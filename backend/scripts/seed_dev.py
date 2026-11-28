@@ -292,25 +292,25 @@ BOARDS = [
         "slug": "product",
         "name": "功能需求",
         "description": "希望新增或改进的能力。公开投票、公开跟进，管理员会同步状态。",
-        "is_public": True,
+        "permissions": {"view": "anonymous", "act": "anonymous"},
     },
     {
         "slug": "bugs",
         "name": "问题反馈",
         "description": "使用中遇到的异常与缺陷，修复进展会在这里更新。",
-        "is_public": True,
+        "permissions": {"view": "anonymous", "act": "anonymous"},
     },
     {
         "slug": "improvements",
         "name": "改进建议",
         "description": "产品、流程与协作方式的改进想法。",
-        "is_public": True,
+        "permissions": {"view": "anonymous", "act": "anonymous"},
     },
     {
         "slug": "internal",
         "name": "内部看板",
-        "description": "非公开看板，用于验证公开性过滤。",
-        "is_public": False,
+        "description": "仅管理员可见，用于验证看板可见性（view 阈值）。",
+        "permissions": {"view": "admin", "act": "admin"},
     },
 ]
 
@@ -864,6 +864,16 @@ async def seed(reset: bool) -> None:
             tag_ids[name] = tag.id
 
         posts: list[Post] = []
+        # (post, user) 是联合主键：正文与评论可能提到同一个人，这里全局去重。
+        seen_mentions: set[tuple[str, int]] = set()
+
+        def add_mention(post_id: object, user_id: int) -> None:
+            key = (str(post_id), user_id)
+            if key in seen_mentions:
+                return
+            seen_mentions.add(key)
+            session.add(PostMention(post_id=post_id, user_id=user_id))
+
         for index, item in enumerate(POSTS):
             nodes = [paragraph(item["lead"]), *item["body"]]
             content = build_rich_post(nodes, media)
@@ -891,7 +901,7 @@ async def seed(reset: bool) -> None:
             await session.flush()
             posts.append(post)
             for user_id in mentioned_user_ids(content):
-                session.add(PostMention(post_id=post.id, user_id=user_id))
+                add_mention(post.id, user_id)
             actor_name = (
                 (author.display_name or author.email)
                 if author
@@ -1028,7 +1038,7 @@ async def seed(reset: bool) -> None:
                 await session.flush()
                 inserted.append(comment)
                 for user_id in mentioned_user_ids(comment_content):
-                    session.add(PostMention(post_id=post.id, user_id=user_id))
+                    add_mention(post.id, user_id)
             post.comment_count = len(entries)
             comment_total += len(entries)
 
