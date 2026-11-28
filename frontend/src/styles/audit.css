@@ -99,8 +99,3 @@
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
-
-.audit-empty {
-  padding: 28px 0;
-  color: var(--text-subtle);
-}

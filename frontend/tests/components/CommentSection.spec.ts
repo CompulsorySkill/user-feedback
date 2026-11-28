@@ -85,3 +85,15 @@ describe('CommentSection 评论区', () => {
     expect(mocks.clear).toHaveBeenCalled();
   });
 });
+
+describe('CommentSection 空态', () => {
+  it('没有评论时用统一的 Empty 空态', async () => {
+    mocks.listComments.mockResolvedValue({ items: [], total: 0 });
+    const wrapper = mount(CommentSection, { props: { postId: 'post-1' } });
+    await flushPromises();
+
+    const empty = wrapper.get('[data-empty-comments]');
+    expect(empty.attributes('data-slot')).toBe('empty');
+    expect(empty.get('[data-slot="empty-title"]').text()).toContain('还没有评论');
+  });
+});

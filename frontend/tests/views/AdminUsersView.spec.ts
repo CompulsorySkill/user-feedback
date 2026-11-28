@@ -206,3 +206,28 @@ describe('AdminUsersView 用户目录', () => {
     expect(wrapper.text()).not.toContain('降级为普通用户');
   });
 });
+
+describe('AdminUsersView 空态', () => {
+  it('没有用户时走统一 Empty 空态', async () => {
+    mocks.listAdminUsers.mockResolvedValue({ items: [], next_cursor: null });
+    const wrapper = mount(AdminUsersView);
+    await flushPromises();
+
+    const empty = wrapper.get('[data-empty-users]');
+    expect(empty.attributes('data-slot')).toBe('empty');
+    expect(empty.text()).toContain('还没有登录过的用户');
+  });
+
+  it('搜索无结果时文案带上关键词', async () => {
+    mocks.listAdminUsers.mockResolvedValue({ items: [], next_cursor: null });
+    const wrapper = mount(AdminUsersView);
+    await flushPromises();
+
+    await wrapper.get('input[type="search"], input').setValue('someone');
+    const form = wrapper.get('form');
+    await form.trigger('submit');
+    await flushPromises();
+
+    expect(wrapper.get('[data-empty-users]').text()).toContain('没有找到匹配「someone」的用户');
+  });
+});

@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import { createBuiltinTag, deleteTag, listAdminTags } from '@/api/tags';
 import type { TagSummary } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import { useConfirm } from '@/composables/useConfirm';
 
@@ -131,7 +132,11 @@ onMounted(load);
         </Button>
       </div>
 
-      <p v-if="tags.length === 0" class="admin-empty">还没有标签，先添加一个内置标签吧。</p>
+      <Empty v-if="tags.length === 0" data-empty-tags>
+        <EmptyHeader>
+          <EmptyTitle>还没有标签，先添加一个内置标签吧。</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     </div>
   </div>
 </template>

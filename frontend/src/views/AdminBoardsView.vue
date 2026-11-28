@@ -14,6 +14,7 @@ import { createBoard, deleteBoard, listAdminBoards, updateBoard } from '@/api/bo
 import { ApiError } from '@/api/client';
 import type { Board, BoardCapability, BoardPermissions, BoardRole } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -311,9 +312,11 @@ onMounted(load);
         </div>
       </article>
 
-      <p v-if="boards.length === 0" class="board-admin-empty">
-        还没有看板，点击右上角「新建看板」开始。
-      </p>
+      <Empty v-if="boards.length === 0" data-empty-boards>
+        <EmptyHeader>
+          <EmptyTitle>还没有看板，点击右上角「新建看板」开始。</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     </div>
   </div>
 </template>

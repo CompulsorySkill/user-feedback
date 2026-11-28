@@ -1,4 +1,6 @@
-/* 字体自托管（fontsource），不引 Google Fonts：见 AGENTS.md §5.2 */
+/* 字体自托管（fontsource），不引 Google Fonts：见 AGENTS.md §5.2。
+   `components.json` 里也不要配 font / fontHeading——`shadcn-vue add` 会照它往这里
+   注入指向外部字体服务的 @import，`tests/style.spec.ts` 会拦住回潮。 */
 @import '@fontsource-variable/noto-sans-sc';
 
 @import 'tailwindcss';
@@ -28,6 +30,14 @@
   --input: #d3d6dd;
   --ring: #4f46e5;
   --radius: 14px;
+
+  /* 图表色板：shadcn 的 chart 组件只消费这几个 token，业务里不要另起色值。
+     取值与 --primary / --ok / --destructive 同族，保证同页多图不打架。 */
+  --chart-1: #4f46e5;
+  --chart-2: #0f9d8f;
+  --chart-3: #d97706;
+  --chart-4: #db2777;
+  --chart-5: #15803d;
 
   /* 旧样式兼容别名：业务 CSS 只用 --bg/--surface/--text/--brand/--line 这一套，
      配色值统一在上一段改，别在这里重写。 */
@@ -81,6 +91,11 @@
   --border: #2a2f39;
   --input: #38404e;
   --ring: #8f8bff;
+  --chart-1: #8f8bff;
+  --chart-2: #2dd4bf;
+  --chart-3: #fbbf24;
+  --chart-4: #f472b6;
+  --chart-5: #4ade80;
   --text-subtle: #7b8494;
   --ok: #4ade80;
   --ok-soft: #14291d;
@@ -269,38 +284,6 @@ code {
   border-radius: 10px;
   background: var(--error-soft);
   color: var(--error);
-}
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  padding: 48px 24px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius);
-  background: var(--surface-muted);
-}
-
-.empty-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: var(--brand-soft);
-  color: var(--brand);
-  margin-bottom: 14px;
-}
-
-.empty-title {
-  font-weight: 600;
-}
-
-.empty-description {
-  margin-top: 6px;
-  color: var(--text-muted);
 }
 
 .back-link {
@@ -583,12 +566,6 @@ code {
   background: var(--brand-soft);
   color: var(--brand);
   font-weight: 600;
-}
-
-.post-neighbor-empty {
-  padding: 0 10px;
-  color: var(--text-subtle);
-  font-size: var(--fs-caption);
 }
 
 .post-detail,
@@ -1199,11 +1176,6 @@ input[type='search']::-webkit-search-cancel-button {
   flex: none;
 }
 
-.board-admin-empty {
-  padding: 28px 0;
-  color: var(--text-subtle);
-}
-
 .admin-action-error {
   margin-bottom: 16px;
 }
@@ -1279,6 +1251,12 @@ input[type='search']::-webkit-search-cancel-button {
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* registry 的 EmptyTitle 带着 cn-font-heading 类名，字体由我们的样式层提供。
+   全站只用 Noto Sans SC 一个字体族，所以它就是指回 --font-sans，不引第二个字体。 */
+@utility cn-font-heading {
+  font-family: var(--font-sans);
 }
 
 @layer base {

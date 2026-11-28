@@ -284,7 +284,7 @@ describe('HomeView 空态', () => {
   it('没有反馈 / 公告 / 更新日志时各自空态，且不再出现看板空态', async () => {
     const wrapper = await mountView();
 
-    const empties = wrapper.findAll('.empty-title').map((item) => item.text());
+    const empties = wrapper.findAll('[data-slot="empty-title"]').map((item) => item.text());
     expect(empties).toEqual(['还没有公告', '还没有更新日志', '还没有反馈']);
     wrapper.unmount();
   });

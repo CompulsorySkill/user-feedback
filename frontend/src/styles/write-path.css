@@ -479,10 +479,6 @@
   font-weight: 600;
 }
 
-.comments-empty {
-  padding: 12px 0 4px;
-}
-
 .comment-tree {
   display: flex;
   flex-direction: column;
@@ -695,10 +691,6 @@
 }
 
 .login-error {
-  margin-top: 16px;
-}
-
-.empty-state [data-slot='button'] {
   margin-top: 16px;
 }
 

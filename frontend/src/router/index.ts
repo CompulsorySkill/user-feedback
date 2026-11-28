@@ -67,6 +67,12 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
+      path: '/admin/stats',
+      name: 'admin-stats',
+      component: () => import('@/views/AdminStatsView.vue'),
+      meta: { requiresAdmin: true },
+    },
+    {
       path: '/admin/audit',
       name: 'admin-audit',
       component: () => import('@/views/AdminAuditView.vue'),
@@ -155,6 +161,7 @@ router.afterEach((to) => {
     'admin-boards': '看板管理',
     'admin-tags': '标签管理',
     'admin-users': '用户管理',
+    'admin-stats': '数据统计',
     'admin-audit': '审计日志',
     login: '登录',
     changelog: '更新日志',

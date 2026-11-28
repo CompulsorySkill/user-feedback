@@ -6,6 +6,7 @@ import { listAuditLogs, runUploadCleanup } from '@/api/audit';
 import { ApiError } from '@/api/client';
 import type { AuditLogItem, UploadCleanupResult } from '@/api/types';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import {
   Select,
   SelectContent,
@@ -200,7 +201,11 @@ onMounted(load);
         <p v-if="entry.detail" class="audit-detail">{{ formatAuditDetail(entry.detail) }}</p>
       </article>
 
-      <p v-if="logs.length === 0" class="audit-empty">还没有审计记录。</p>
+      <Empty v-if="logs.length === 0" data-empty-audit>
+        <EmptyHeader>
+          <EmptyTitle>还没有审计记录。</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
 
       <div v-if="nextCursor" class="load-more">
         <Button type="button" :disabled="loadingMore" @click="loadMore" variant="ghost" size="lg">

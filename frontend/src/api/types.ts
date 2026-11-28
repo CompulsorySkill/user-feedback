@@ -210,6 +210,99 @@ export interface DashboardSummary {
   changelogs: ChangelogSummary[];
 }
 
+/** 管理端数据统计：管理员全量口径，不做看板可见性过滤。 */
+export interface StatsCounts {
+  posts: number;
+  unclosed: number;
+  closed: number;
+  /** 滚动 7×24h，与首页 counts.recent 同口径，与 days 无关。 */
+  recent: number;
+  /** 窗口内活跃的登录用户数（发帖 / 评论 / 投票任一）。 */
+  active_users: number;
+  /** 窗口内活跃的匿名设备数（按 token 去重），单独计数、不计入 active_users。 */
+  active_anonymous: number;
+  tasks_open: number;
+  tasks_done: number;
+}
+
+export interface ActivePoint {
+  date: string;
+  /** 键为 u<user_id> / anonymous / other。 */
+  counts: Record<string, number>;
+}
+
+export interface TaskDailyPoint {
+  date: string;
+  accepted: number;
+  completed: number;
+}
+
+export interface AssigneeSlice {
+  name: string;
+  open: number;
+  done: number;
+}
+
+export interface PostTrendPoint {
+  /** YYYY-MM-DD，自然日（UTC），长度恒等于 days 且连续。 */
+  date: string;
+  count: number;
+}
+
+export interface StatusSlice {
+  status: PostStatus;
+  count: number;
+}
+
+export interface BoardSlice {
+  slug: string;
+  name: string;
+  count: number;
+}
+
+/** 窗口内动作数最多的登录用户（Top 5）。 */
+export interface ActiveUserSlice {
+  user_id: number;
+  name: string;
+  /** 发帖 + 评论 + 投票。 */
+  actions: number;
+}
+
+/** 任务以「反馈」为单位：post_tasks 每篇最多一行；pending 是「被 @ 但无人接受」。 */
+export interface TaskStats {
+  total: number;
+  open: number;
+  done: number;
+  pending: number;
+  /** 0..1，前端负责乘 100。 */
+  completion_rate: number;
+  /** 已完成任务的平均耗时（天），没有已完成任务时为 null。 */
+  avg_days: number | null;
+}
+
+export type StatsWindow = 7 | 30 | 90;
+
+/** 状态分布实际生效的看板筛选；未筛选（含请求了未知 slug）时为 null。 */
+export interface StatsBoardRef {
+  slug: string;
+  name: string;
+}
+
+export interface StatsSummary {
+  days: number;
+  board: StatsBoardRef | null;
+  counts: StatsCounts;
+  series: PostTrendPoint[];
+  /** 与 series 同长度、同样零填充；按人拆开。 */
+  active_user_series: ActivePoint[];
+  top_users: ActiveUserSlice[];
+  tasks: TaskStats;
+  task_series: TaskDailyPoint[];
+  task_assignees: AssigneeSlice[];
+  status_breakdown: StatusSlice[];
+  board_breakdown: BoardSlice[];
+}
+
 /** 任务状态：没有 post_tasks 行 = pending，有行且未完成 = active。 */
 export type TaskState = 'pending' | 'active' | 'done';
 

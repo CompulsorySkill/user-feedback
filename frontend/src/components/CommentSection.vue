@@ -7,6 +7,7 @@ import { createComment, deleteComment, listComments, type CommentItem } from '@/
 import CommentNode from '@/components/CommentNode.vue';
 import PostEditor from '@/components/PostEditor.vue';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { useConfirm } from '@/composables/useConfirm';
 import { useAuthStore } from '@/stores/auth';
 import type { CommentNodeData } from '@/types/comment';
@@ -133,9 +134,11 @@ async function removeComment(node: CommentNodeData): Promise<void> {
 
     <p v-else-if="error && items.length === 0" class="inline-error">{{ error }}</p>
 
-    <p v-else-if="tree.length === 0" class="muted comments-empty">
-      还没有评论，来补充第一条背景或复现步骤。
-    </p>
+    <Empty v-else-if="tree.length === 0" class="p-4" data-empty-comments>
+      <EmptyHeader>
+        <EmptyTitle>还没有评论，来补充第一条背景或复现步骤。</EmptyTitle>
+      </EmptyHeader>
+    </Empty>
 
     <div v-else class="comment-tree">
       <CommentNode

@@ -22,6 +22,7 @@ import RichTextRenderer from '@/components/RichTextRenderer.vue';
 import StatusBadge from '@/components/StatusBadge.vue';
 import TagList from '@/components/TagList.vue';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import VoteButton from '@/components/VoteButton.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
@@ -119,7 +120,11 @@ useReloadOnIdentityChange(() => void load());
               </RouterLink>
             </li>
           </ul>
-          <p v-else class="post-neighbor-empty">该看板还没有其他反馈。</p>
+          <Empty v-else class="p-4" data-empty-neighbors>
+            <EmptyHeader>
+              <EmptyTitle>该看板还没有其他反馈。</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         </aside>
 
         <div class="post-detail-main">

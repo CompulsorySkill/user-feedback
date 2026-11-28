@@ -11,7 +11,8 @@
     "format": "oxfmt src tests index.html vite.config.ts vitest.config.ts package.json",
     "format:check": "oxfmt --check src tests index.html vite.config.ts vitest.config.ts package.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "ui:patch": "node scripts/patch-shadcn-ui.mjs"
   },
   "dependencies": {
     "@fontsource-variable/noto-sans-sc": "^5.3.1",
@@ -23,6 +24,7 @@
     "@tiptap/extension-placeholder": "^3.32.0",
     "@tiptap/starter-kit": "^3.32.0",
     "@tiptap/vue-3": "^3.32.0",
+    "@unovis/vue": "^1.8.1",
     "@vueuse/core": "^15.0.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

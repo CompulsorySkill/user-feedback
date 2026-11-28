@@ -10,7 +10,7 @@
     "node": true,
     "es2024": true
   },
-  "ignorePatterns": ["dist/**"],
+  "ignorePatterns": ["dist/**", "src/components/ui/**"],
   "rules": {
     "eslint/no-underscore-dangle": ["warn", { "allow": ["__FEEDBACK_BASE__"] }]
   }

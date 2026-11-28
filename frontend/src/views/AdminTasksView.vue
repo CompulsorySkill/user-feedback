@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client';
 import type { AdminTaskItem, Board, TaskState } from '@/api/types';
 import StatusBadge from '@/components/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import {
   Select,
   SelectContent,
@@ -207,9 +208,11 @@ onMounted(async () => {
         </div>
       </div>
 
-      <p v-if="tasks.length === 0" class="admin-empty">
-        还没有人 @ 你。被提及后，对应反馈会出现在这里。
-      </p>
+      <Empty v-if="tasks.length === 0" data-empty-tasks>
+        <EmptyHeader>
+          <EmptyTitle>还没有人 @ 你。被提及后，对应反馈会出现在这里。</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
 
       <div v-if="nextCursor" class="load-more">
         <Button type="button" :disabled="loadingMore" @click="loadMore" variant="ghost" size="lg">

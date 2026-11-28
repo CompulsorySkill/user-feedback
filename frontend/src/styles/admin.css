@@ -53,8 +53,3 @@
   color: var(--text-subtle);
   white-space: nowrap;
 }
-
-.admin-empty {
-  padding: 28px 0;
-  color: var(--text-subtle);
-}

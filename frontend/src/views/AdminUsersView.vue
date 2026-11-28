@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client';
 import type { AdminUserItem } from '@/api/types';
 import { listAdminUsers, updateAdminUserRole, type EffectiveRole } from '@/api/users';
 import { Button } from '@/components/ui/button';
+import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -230,9 +231,13 @@ onMounted(load);
         </Button>
       </div>
 
-      <p v-if="users.length === 0" class="admin-empty">
-        {{ searchQuery ? `没有找到匹配「${searchQuery}」的用户。` : '还没有登录过的用户。' }}
-      </p>
+      <Empty v-if="users.length === 0" data-empty-users>
+        <EmptyHeader>
+          <EmptyTitle>
+            {{ searchQuery ? `没有找到匹配「${searchQuery}」的用户。` : '还没有登录过的用户。' }}
+          </EmptyTitle>
+        </EmptyHeader>
+      </Empty>
 
       <div v-if="nextCursor" class="load-more">
         <Button type="button" :disabled="loadingMore" @click="loadMore" variant="ghost" size="lg">
