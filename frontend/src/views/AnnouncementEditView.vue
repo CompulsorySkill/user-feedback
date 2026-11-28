@@ -211,9 +211,7 @@ onMounted(load);
 
     <template v-else>
       <header class="page-header">
-        <p class="eyebrow">{{ editingId ? '编辑公告' : '新建公告' }}</p>
         <h1>{{ editingId ? '编辑公告' : '撰写公告' }}</h1>
-        <p class="muted">保存为草稿后仅管理员可见；发布后匿名访客即可浏览，置顶全局只能有一篇。</p>
       </header>
 
       <form class="compose" @submit.prevent="save(false)">

@@ -215,16 +215,7 @@ useReloadOnIdentityChange(() => void load());
 
     <div v-else-if="stats" class="flex flex-col gap-8">
       <header class="flex items-start justify-between gap-4">
-        <div class="flex flex-col gap-1">
-          <h1 class="text-2xl font-semibold tracking-tight">数据统计</h1>
-          <p class="text-muted-foreground text-xs">
-            {{
-              appliedBoard
-                ? `指标卡、趋势与状态分布按「${appliedBoard.name}」统计；活跃用户、任务与看板分布仍为全站。`
-                : '全站口径，包含不可查看看板下的反馈。'
-            }}
-          </p>
-        </div>
+        <h1 class="text-2xl font-semibold tracking-tight">数据统计</h1>
 
         <div class="flex items-center gap-4 text-xs">
           <label class="flex items-center gap-2" data-window-picker>

@@ -159,9 +159,6 @@ onMounted(() => {
     <template v-else-if="board">
       <header class="mb-8">
         <h1 class="font-bold">发布反馈</h1>
-        <p class="mt-1 text-sm text-muted-foreground">
-          匿名发布，无需登录；可自定义昵称，展示时仍会标注匿名。
-        </p>
       </header>
 
       <div

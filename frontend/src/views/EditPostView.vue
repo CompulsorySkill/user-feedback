@@ -145,11 +145,7 @@ onMounted(() => {
 
     <template v-else-if="post">
       <header class="page-header">
-        <p class="eyebrow">编辑反馈</p>
         <h1>编辑反馈</h1>
-        <p class="muted">
-          编辑即覆盖，不保留历史版本；每次保存都会在进度时间线留一条记录，已关闭的反馈仅管理员可编辑。
-        </p>
       </header>
 
       <div v-if="!canEdit" class="notice notice-closed">

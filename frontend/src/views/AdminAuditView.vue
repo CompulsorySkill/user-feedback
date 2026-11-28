@@ -105,11 +105,7 @@ onMounted(load);
   <div class="container">
     <header class="page-header page-header-row">
       <div>
-        <p class="eyebrow">Admin</p>
         <h1>审计日志</h1>
-        <p class="hero-lead">
-          记录管理员对看板、标签、更新日志、反馈状态与上传清理的操作；仅追加，不随目标对象删除。
-        </p>
       </div>
       <div class="audit-actions">
         <Button

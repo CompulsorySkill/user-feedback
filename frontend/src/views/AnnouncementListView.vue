@@ -37,9 +37,7 @@ onMounted(load);
   <div class="container">
     <header class="page-header page-header-row">
       <div>
-        <p class="eyebrow">Announcements</p>
         <h1>公告</h1>
-        <p class="hero-lead">站点通知与重要事项，置顶公告排在最前。</p>
       </div>
       <RouterLink
         v-if="auth.isAdmin"

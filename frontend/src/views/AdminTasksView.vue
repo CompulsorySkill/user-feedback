@@ -151,12 +151,7 @@ onMounted(async () => {
 <template>
   <div class="container">
     <header class="page-header">
-      <p class="eyebrow">Admin</p>
       <h1>任务管理</h1>
-      <p class="hero-lead">
-        默认只看与你相关（被 @ 或你接下的）且未关闭的反馈。切到「全部任务」可以查看全站任务，
-        需要时再打开「全部状态」把已关闭的反馈也列出来；接受与完成仍在详情页操作。
-      </p>
     </header>
 
     <div class="admin-toolbar">

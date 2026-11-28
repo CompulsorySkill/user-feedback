@@ -443,7 +443,6 @@ describe('AdminStatsView 状态分布的看板筛选', () => {
     expect(picker.findAllComponents(Select)).toHaveLength(1);
     expect(picker.findComponent(Select).props('modelValue')).toBe('all');
     expect(wrapper.find('[data-board-filter-hint]').exists()).toBe(false);
-    expect(wrapper.text()).toContain('全站口径，包含不可查看看板下的反馈。');
   });
 
   it('选中看板写回 URL，并把 board 传给接口', async () => {
@@ -476,8 +475,7 @@ describe('AdminStatsView 状态分布的看板筛选', () => {
     expect(wrapper.find('[data-board-filter-hint]').text()).toContain('问题反馈');
     expect(wrapper.findAll('[data-status-row]')).toHaveLength(5);
 
-    // 看板视角：页头说明 + 五个全站标记（活跃用户 / 看板分布 / 任务概览 / 任务流转 / 负责人）。
-    expect(wrapper.text()).toContain('指标卡、趋势与状态分布按「问题反馈」统计');
+    // 看板视角：五个全站标记（活跃用户 / 看板分布 / 任务概览 / 任务流转 / 负责人）。
     expect(wrapper.findAll('[data-site-scope]')).toHaveLength(5);
   });
 

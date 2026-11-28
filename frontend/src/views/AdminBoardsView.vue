@@ -174,9 +174,7 @@ onMounted(load);
   <div class="container">
     <header class="page-header page-header-row">
       <div>
-        <p class="eyebrow">Admin</p>
         <h1>看板管理</h1>
-        <p class="hero-lead">新增、编辑或删除看板；删除看板会连带清理其反馈、评论与投票。</p>
       </div>
       <Button type="button" @click="openCreate" variant="default" size="lg">
         <IconPlus :size="16" :stroke-width="2" />

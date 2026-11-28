@@ -37,9 +37,7 @@ onMounted(load);
   <div class="container">
     <header class="page-header page-header-row">
       <div>
-        <p class="eyebrow">Changelog</p>
         <h1>更新日志</h1>
-        <p class="hero-lead">每个版本做了什么，都在这里。仅展示已发布内容。</p>
       </div>
       <RouterLink
         v-if="auth.isAdmin"

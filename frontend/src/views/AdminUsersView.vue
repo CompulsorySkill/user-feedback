@@ -126,12 +126,7 @@ onMounted(load);
 <template>
   <div class="container">
     <header class="page-header">
-      <p class="eyebrow">Admin</p>
       <h1>用户管理</h1>
-      <p class="hero-lead">
-        这里只列出登录过的账号（SSO 首次登录时自动创建）。系统管理员由环境变量 ADMIN_EMAILS
-        指定、界面不可更改；管理员由系统管理员在本页提升或降级。
-      </p>
     </header>
 
     <form class="admin-toolbar" @submit.prevent="load">

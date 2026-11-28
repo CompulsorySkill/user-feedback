@@ -77,11 +77,7 @@ onMounted(load);
 <template>
   <div class="container">
     <header class="page-header">
-      <p class="eyebrow">Admin</p>
       <h1>标签管理</h1>
-      <p class="hero-lead">
-        内置标签会出现在发布 / 编辑反馈的推荐列表中；作者也可以直接输入新标签。
-      </p>
     </header>
 
     <form class="compose tag-admin-form" @submit.prevent="create">
