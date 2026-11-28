@@ -48,8 +48,6 @@ samp {
 .post-excerpt,
 .changelog-body p,
 .rt-figure figcaption,
-.login-title,
-.login-card .muted,
 .placeholder p,
 .notice,
 .inline-error,
@@ -78,11 +76,6 @@ samp {
 }
 
 /* 控件统一尺寸（按钮已迁到 src/components/ui/button，此处只管旧表单控件） */
-
-.login-token {
-  font-size: var(--fs-body);
-  height: 44px;
-}
 
 .tool-button {
   width: var(--control-height-sm);

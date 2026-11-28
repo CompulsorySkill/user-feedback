@@ -13,6 +13,7 @@ import {
 import { ApiError } from '@/api/client';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuthStore } from '@/stores/auth';
 
 const route = useRoute();
@@ -31,6 +32,9 @@ const adminEmail = ref('');
 const adminPassword = ref('');
 const adminName = ref('');
 
+/** SSO 不可用时直接把默认页签落到可用的登录方式上。 */
+const activeTab = ref<'sso' | 'admin' | 'dev'>('sso');
+
 const redirectTo = computed(() => {
   const raw = route.query.redirect;
   if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return '/';
@@ -40,7 +44,11 @@ const redirectTo = computed(() => {
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    caps.value = await getAuthCapabilities();
+    const capabilities = await getAuthCapabilities();
+    caps.value = capabilities;
+    if (!capabilities.sso) {
+      activeTab.value = capabilities.admin_login ? 'admin' : capabilities.dev_login ? 'dev' : 'sso';
+    }
     if (!auth.me) await auth.hydrate();
   } finally {
     loading.value = false;
@@ -127,116 +135,112 @@ onMounted(load);
       <IconArrowLeft :size="15" :stroke-width="2" /> 返回全部反馈
     </RouterLink>
 
-    <header class="page-header">
-      <p class="eyebrow">Login</p>
-      <h1>登录</h1>
-      <p class="hero-lead">
-        本系统通过产品侧 SSO
-        跳转登录；登录后管理员可管理状态与更新日志，系统管理员还可调整他人角色。
+    <div class="mx-auto w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm">
+      <p v-if="loading" class="loading-line">
+        <IconLoader2 class="spin" :size="16" :stroke-width="2" /> 正在检查登录能力…
       </p>
-    </header>
 
-    <p v-if="loading" class="loading-line">
-      <IconLoader2 class="spin" :size="16" :stroke-width="2" /> 正在检查登录能力…
-    </p>
-
-    <div v-else-if="auth.isAuthenticated" class="login-card">
-      <p class="login-title">
-        已登录为 <strong>{{ auth.displayName }}</strong>
-        <span v-if="auth.isSystemAdmin" class="admin-badge">系统管理员</span>
-        <span v-else-if="auth.isAdmin" class="admin-badge">管理员</span>
-      </p>
-      <div class="login-actions">
-        <RouterLink
-          :to="redirectTo"
-          data-slot="button"
-          :class="buttonVariants({ variant: 'default', size: 'lg' })"
-          >继续</RouterLink
-        >
-        <Button type="button" @click="auth.logout()" variant="outline" size="lg">退出登录</Button>
-      </div>
-    </div>
-
-    <div v-else class="login-grid">
-      <section class="login-card">
-        <h2>SSO 跳转</h2>
-        <p class="muted">
-          由产品侧签发 HS256 JWT。粘贴后经 POST 换取 HttpOnly 会话，token 不会出现在 URL
-          或浏览器历史中；也兼容产品侧直接跳转
-          <code>/api/sso/jwt?token=…&amp;return_to=…</code>。
+      <template v-else-if="auth.isAuthenticated">
+        <h1 class="text-base font-semibold">已登录</h1>
+        <p class="mt-2 text-xs text-muted-foreground">
+          当前账号
+          <strong class="font-semibold text-foreground">{{ auth.displayName }}</strong>
+          <span v-if="auth.isSystemAdmin" class="admin-badge ml-2">系统管理员</span>
+          <span v-else-if="auth.isAdmin" class="admin-badge ml-2">管理员</span>
         </p>
-        <textarea
-          v-model="token"
-          class="login-token"
-          rows="4"
-          placeholder="粘贴 SSO 签发的 JWT"
-        ></textarea>
-        <Button
-          type="button"
-          :disabled="submitting"
-          @click="loginWithSso"
-          variant="default"
-          size="lg"
-        >
-          <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
-          <IconLogin v-else :size="16" :stroke-width="2" />
-          使用 SSO token 登录
-        </Button>
-      </section>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <RouterLink
+            :to="redirectTo"
+            data-slot="button"
+            :class="buttonVariants({ variant: 'default', size: 'lg' })"
+            >继续</RouterLink
+          >
+          <Button type="button" variant="outline" size="lg" @click="auth.logout()">
+            退出登录
+          </Button>
+        </div>
+      </template>
 
-      <section v-if="caps?.admin_login" class="login-card">
-        <h2>管理员登录</h2>
-        <label class="field">
-          <span class="field-label">管理员邮箱</span>
-          <Input v-model="adminEmail" type="email" maxlength="320" />
-        </label>
-        <label class="field">
-          <span class="field-label">密码</span>
-          <Input v-model="adminPassword" type="password" maxlength="128" />
-        </label>
-        <label class="field">
-          <span class="field-label">显示名（可选，留空将沿用账号已有昵称）</span>
-          <Input v-model="adminName" maxlength="128" />
-        </label>
-        <Button
-          type="button"
-          :disabled="submitting"
-          @click="loginAsAdmin"
-          variant="default"
-          size="lg"
-        >
-          <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
-          进入管理员后台
-        </Button>
-      </section>
+      <Tabs v-else v-model="activeTab" class="gap-4">
+        <h1 class="text-base font-semibold">登录</h1>
 
-      <section v-if="caps?.dev_login" class="login-card">
-        <h2>开发环境快速登录</h2>
-        <p class="muted">
-          仅 `ENVIRONMENT=development` 开启；生产环境该接口返回 404。邮箱命中 `ADMIN_EMAILS`
-          时为系统管理员，其余邮箱按数据库角色登录。
-        </p>
-        <label class="field">
-          <span class="field-label">邮箱</span>
-          <Input v-model="email" type="email" maxlength="320" />
-        </label>
-        <label class="field">
-          <span class="field-label">显示名（可选）</span>
-          <Input v-model="name" maxlength="128" />
-        </label>
-        <Button
-          type="button"
-          :disabled="submitting"
-          @click="loginAsDev"
-          variant="outline"
-          size="lg"
-        >
-          <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
-          快速登录
-        </Button>
-      </section>
+        <TabsList class="w-full">
+          <TabsTrigger value="sso">SSO 登录</TabsTrigger>
+          <TabsTrigger v-if="caps?.admin_login" value="admin">管理员登录</TabsTrigger>
+          <TabsTrigger v-if="caps?.dev_login" value="dev">快速登录</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="sso" class="flex flex-col gap-3">
+          <textarea
+            v-model="token"
+            class="field-textarea"
+            rows="4"
+            placeholder="粘贴 SSO 签发的 JWT"
+          ></textarea>
+          <Button
+            type="button"
+            class="w-full"
+            :disabled="submitting"
+            variant="default"
+            size="lg"
+            @click="loginWithSso"
+          >
+            <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
+            <IconLogin v-else :size="16" :stroke-width="2" />
+            使用 SSO token 登录
+          </Button>
+        </TabsContent>
+
+        <TabsContent v-if="caps?.admin_login" value="admin" class="flex flex-col gap-3">
+          <label class="field">
+            <span class="field-label">管理员邮箱</span>
+            <Input v-model="adminEmail" type="email" maxlength="320" />
+          </label>
+          <label class="field">
+            <span class="field-label">密码</span>
+            <Input v-model="adminPassword" type="password" maxlength="128" />
+          </label>
+          <label class="field">
+            <span class="field-label">显示名（可选）</span>
+            <Input v-model="adminName" maxlength="128" />
+          </label>
+          <Button
+            type="button"
+            class="w-full"
+            :disabled="submitting"
+            variant="default"
+            size="lg"
+            @click="loginAsAdmin"
+          >
+            <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
+            进入管理员后台
+          </Button>
+        </TabsContent>
+
+        <TabsContent v-if="caps?.dev_login" value="dev" class="flex flex-col gap-3">
+          <label class="field">
+            <span class="field-label">邮箱</span>
+            <Input v-model="email" type="email" maxlength="320" />
+          </label>
+          <label class="field">
+            <span class="field-label">显示名（可选）</span>
+            <Input v-model="name" maxlength="128" />
+          </label>
+          <Button
+            type="button"
+            class="w-full"
+            :disabled="submitting"
+            variant="outline"
+            size="lg"
+            @click="loginAsDev"
+          >
+            <IconLoader2 v-if="submitting" class="spin" :size="16" :stroke-width="2" />
+            快速登录
+          </Button>
+        </TabsContent>
+      </Tabs>
+
+      <p v-if="error" class="inline-error mt-4">{{ error }}</p>
     </div>
-
-    <p v-if="error" class="inline-error login-error">{{ error }}</p>
   </div>
 </template>
