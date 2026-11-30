@@ -132,7 +132,7 @@ onMounted(load);
 <template>
   <div class="container">
     <RouterLink to="/b" class="back-link">
-      <IconArrowLeft :size="15" :stroke-width="2" /> 返回全部反馈
+      <IconArrowLeft :size="15" :stroke-width="2" /> 返回意见反馈
     </RouterLink>
 
     <div class="mx-auto w-full max-w-md rounded-lg border border-border bg-card p-6 shadow-sm">

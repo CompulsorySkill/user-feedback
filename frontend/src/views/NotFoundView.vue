@@ -14,7 +14,7 @@ import { buttonVariants } from '@/components/ui/button';
         to="/b"
         data-slot="button"
         :class="buttonVariants({ variant: 'ghost', size: 'lg' })"
-        >浏览全部反馈</RouterLink
+        >浏览意见反馈</RouterLink
       >
     </section>
   </div>

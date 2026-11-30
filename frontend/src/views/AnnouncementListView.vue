@@ -37,7 +37,7 @@ onMounted(load);
   <div class="container">
     <header class="page-header page-header-row">
       <div>
-        <h1>公告</h1>
+        <h1>站内公告</h1>
       </div>
       <RouterLink
         v-if="auth.isAdmin"

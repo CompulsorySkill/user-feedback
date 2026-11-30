@@ -180,7 +180,7 @@ describe('HomeView 板块顺序', () => {
     expect(wrapper.find('[aria-label="看板"]').exists()).toBe(false);
     expect(wrapper.findAll('[aria-label]').map((item) => item.attributes('aria-label'))).toEqual([
       '站点统计',
-      '公告',
+      '站内公告',
       '更新日志',
       '最近反馈',
     ]);

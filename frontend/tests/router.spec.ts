@@ -28,8 +28,8 @@ describe('路由标题', () => {
     expect(document.title).toContain('首页');
   }, 20_000);
 
-  it('/b 的标题是全部反馈', async () => {
+  it('/b 的标题是意见反馈', async () => {
     await router.push('/b');
-    expect(document.title).toContain('全部反馈');
+    expect(document.title).toContain('意见反馈');
   }, 20_000);
 });

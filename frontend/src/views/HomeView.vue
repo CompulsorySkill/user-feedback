@@ -76,14 +76,14 @@ useReloadOnIdentityChange(() => void load());
       </section>
 
       <div class="grid grid-cols-2 gap-8">
-        <section class="flex flex-col gap-3" aria-label="公告">
+        <section class="flex flex-col gap-3" aria-label="站内公告">
           <div class="flex items-baseline justify-between">
-            <h2 class="text-base font-medium">公告</h2>
+            <h2 class="text-base font-medium">站内公告</h2>
             <RouterLink
               to="/announcements"
               class="text-xs text-muted-foreground hover:text-foreground"
             >
-              全部公告 →
+              查看全部 →
             </RouterLink>
           </div>
 
@@ -126,7 +126,7 @@ useReloadOnIdentityChange(() => void load());
           <div class="flex items-baseline justify-between">
             <h2 class="text-base font-medium">更新日志</h2>
             <RouterLink to="/changelog" class="text-xs text-muted-foreground hover:text-foreground">
-              全部日志 →
+              查看全部 →
             </RouterLink>
           </div>
 

@@ -49,7 +49,7 @@ useReloadOnIdentityChange(() => void load());
   >
     <template #header>
       <div class="board-header-main">
-        <h1>全部反馈</h1>
+        <h1>意见反馈</h1>
         <div class="board-meta">
           <span>{{ totalCount }} 条反馈</span>
           <span>{{ boards.length }} 个看板</span>
