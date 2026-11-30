@@ -264,13 +264,29 @@ describe('HomeView 最近反馈', () => {
     );
     const wrapper = await mountView();
 
-    const cards = wrapper.findAll('.post-card');
+    const cards = wrapper.findAll('[data-slot="compact-post"]');
     expect(cards).toHaveLength(2);
-    expect(cards.map((card) => card.get('.post-board-chip').text())).toEqual([
+    expect(cards.map((card) => card.get('[data-slot="compact-post-board"]').text())).toEqual([
       '功能需求',
       '问题反馈',
     ]);
-    expect(cards[1]?.get('.post-title-link').attributes('data-to')).toBe('/post/post-2');
+    expect(cards[1]?.get('[data-slot="compact-post-title"]').attributes('data-to')).toBe(
+      '/post/post-2',
+    );
+    wrapper.unmount();
+  });
+
+  // 首页是概览，不要再铺满配卡片：摘要 / 标签 / 作者 / 投票都留在反馈列表页。
+  it('用单行紧凑卡片，不重复摘要与作者', async () => {
+    const wrapper = await mountView();
+
+    const card = wrapper.get('[data-slot="compact-post"]');
+    expect(card.find('.post-card').exists()).toBe(false);
+    expect(card.find('.post-excerpt').exists()).toBe(false);
+    expect(card.find('.post-card-foot').exists()).toBe(false);
+    expect(card.text()).not.toContain('点导出没有反应');
+    // 评论数仍然在紧凑行里（不再带「条评论」文案，靠 title 承担）。
+    expect(card.find('[title="1 条评论"]').exists()).toBe(true);
     wrapper.unmount();
   });
 });

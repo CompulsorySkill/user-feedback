@@ -164,7 +164,13 @@ useReloadOnIdentityChange(() => void load());
         />
 
         <div v-else class="flex flex-col gap-3">
-          <PostCard v-for="post in dashboard.recent_posts" :key="post.id" :post="post" show-board />
+          <PostCard
+            v-for="post in dashboard.recent_posts"
+            :key="post.id"
+            :post="post"
+            show-board
+            compact
+          />
         </div>
       </section>
     </div>
