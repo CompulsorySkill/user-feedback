@@ -103,10 +103,8 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 18px 40px -24px rgb(0 0 0 / 60%);
 }
 
-/* 始终预留滚动条槽，避免长短页切换时宽度跳动 */
-html {
-  scrollbar-gutter: stable;
-}
+/* 页面级滚动条不再预留槽位：已由覆盖式滚动条接管（见 styles/scrollbars.css），
+   覆盖式本身不占宽度，长短页切换不会跳动。 */
 
 body {
   margin: 0;

@@ -1,0 +1,22 @@
+/* 页面级覆盖式滚动条（overlayscrollbars）。
+   AGENTS.md §5.2 的唯一例外：第三方的库 CSS 与主题变量集中在本文件，
+   不要在 style.css 或其它 styles/*.css 里另写滚动条规则。
+   主题里只允许引用 token（--line-strong / --text-subtle …），不许写字面量颜色，
+   深色模式靠 token 自身翻转，tests/style.spec.ts 有守卫。 */
+@import 'overlayscrollbars/styles/overlayscrollbars.css';
+
+/* 主题类名必须与 main.ts 里 scrollbars.theme 的字符串一致。
+   10px 命中区 + 2px 内缩 = 视觉 6px 细条，轨道透明、滑块悬停变亮。 */
+.os-theme-feedback {
+  --os-size: 10px;
+  --os-padding-perpendicular: 2px;
+  --os-track-bg: none;
+  --os-track-bg-hover: none;
+  --os-track-bg-active: none;
+  --os-track-border-radius: 999px;
+  --os-handle-bg: var(--line-strong);
+  --os-handle-bg-hover: var(--text-subtle);
+  --os-handle-bg-active: var(--text-subtle);
+  --os-handle-border-radius: 999px;
+  --os-handle-min-size: 33px;
+}

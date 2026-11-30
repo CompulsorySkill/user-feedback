@@ -207,6 +207,9 @@ uv run alembic check
   （`bg-background`、`text-muted-foreground`、`bg-accent`、`text-accent-foreground`、
   `border-border`、`rounded-lg` 等），**不要为新组件往 `src/styles/*.css` 或 `style.css`
   追加新规则**。只有旧页面继续在原 CSS 文件里维护；确需复用旧 class 时直接复用，不要复制一份。
+  唯一例外：页面级覆盖式滚动条（`overlayscrollbars`）的库 CSS 与主题变量集中在
+  `src/styles/scrollbars.css`，主题里只许引用 token（`var(--line-strong)` / `var(--text-subtle)`），
+  不许写字面量颜色；主题类名必须与 `main.ts` 的 `scrollbars.theme` 一致。
 - 破坏性操作（删除 / 关闭）用 `useConfirm()` + `ConfirmDialog`，不要再用 `window.confirm`。
 - 按钮统一用 `@/components/ui/button`：尺寸用 `size="lg"`（32px），旧的 `.button`
   系列 class 已删除；需要按钮外观的链接用 `buttonVariants({ variant, size })` 作 `:class`
