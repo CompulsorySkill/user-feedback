@@ -32,10 +32,6 @@ beforeAll(() => {
     y: 0,
     toJSON: () => ({}),
   } as DOMRect);
-  Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
-    value: () => 0,
-    configurable: true,
-  });
 });
 
 beforeEach(() => {

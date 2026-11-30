@@ -29,10 +29,6 @@ beforeEach(() => {
     y: 0,
     toJSON: () => ({}),
   } as DOMRect);
-  Object.defineProperty(SVGElement.prototype, 'getComputedTextLength', {
-    value: () => 0,
-    configurable: true,
-  });
 });
 
 /** 从环图中心（80,80）向下（y 正方向）偏移一点点，落在第一个分档里。 */

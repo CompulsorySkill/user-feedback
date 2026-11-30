@@ -573,7 +573,7 @@ async def test_active_users_split_into_top_others_and_anonymous(
             sqlite_conn,
             board_id=board,
             title=f"用户 {index} 的反馈",
-            created_at=now - timedelta(hours=2),
+            created_at=now,
             author_id=user_id,
         )
         # 让动作数拉开名次：第一个人多两条评论。
@@ -586,22 +586,31 @@ async def test_active_users_split_into_top_others_and_anonymous(
                     author_id=user_id,
                 )
     # 匿名只有「同一篇不能重复投票」的约束：换一篇再来一次才对。
-    insert_vote(sqlite_conn, post_id=post, anonymous_token="anon-a")
-    insert_vote(sqlite_conn, post_id=post, anonymous_token="anon-b")
+    insert_vote(sqlite_conn, post_id=post, anonymous_token="anon-a", created_at=now)
+    insert_vote(sqlite_conn, post_id=post, anonymous_token="anon-b", created_at=now)
     other_post = insert_post(
         sqlite_conn,
         board_id=board,
         title="另一篇",
-        created_at=now - timedelta(hours=2),
+        created_at=now,
     )
-    insert_vote(sqlite_conn, post_id=other_post, anonymous_token="anon-a")
+    insert_vote(
+        sqlite_conn, post_id=other_post, anonymous_token="anon-a", created_at=now
+    )
 
     body = (await client.get("/api/v1/admin/stats", params={"days": 7})).json()
 
     assert body["counts"]["active_users"] == 6
     assert body["counts"]["active_anonymous"] == 2
 
-    today = body["active_user_series"][-1]["counts"]
+    # 动作都发生在 now，但「今天」要按自然日定位：本地时间刚过 0 点时
+    # now - 2h 会掉进前一个 UTC 自然日，用 [-1] 取「今天」就不稳。
+    today_key = now.date().isoformat()
+    today = next(
+        point["counts"]
+        for point in body["active_user_series"]
+        if point["date"] == today_key
+    )
     top_ids = [user["user_id"] for user in body["top_users"]]
     assert len(top_ids) == 5
     for user_id in top_ids:
@@ -623,10 +632,7 @@ async def test_active_users_split_into_top_others_and_anonymous(
     )
     week = (await client.get("/api/v1/admin/stats", params={"days": 7})).json()
     assert week["counts"]["active_users"] == 6
-    assert all(
-        week["active_user_series"][0]["counts"].get(key, 0) == 0
-        for key in week["active_user_series"][0]["counts"]
-    )
+    assert all(f"u{old}" not in point["counts"] for point in week["active_user_series"])
 
 
 async def test_task_series_and_assignees(client: AsyncClient, sqlite_conn) -> None:
