@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     CheckConstraint,
+    DateTime,
     ForeignKey,
     Index,
     Integer,
@@ -18,15 +20,37 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin
 
-POST_STATUSES = ("open", "planned", "in_progress", "completed", "closed")
+# 活跃度：只表示「还要不要管」。处置结论在 category 里。
+POST_STATUSES = ("open", "closed")
+# 分类 = 管理员对这条反馈的处置结论；NULL 表示还没人看过。
+POST_CATEGORIES = (
+    "backlog",
+    "planned",
+    "started",
+    "completed",
+    "not_planned",
+    "duplicate",
+)
+# 进入终态（或作者主动关闭）之后 status 恒为 closed。
+TERMINAL_CATEGORIES = ("completed", "not_planned", "duplicate")
+
+
+def status_for(category: str | None, closed_at: datetime | None) -> str:
+    """`status` 的唯一权威算法：category 终态或作者关闭 ⇒ closed。"""
+    if closed_at is not None or category in TERMINAL_CATEGORIES:
+        return "closed"
+    return "open"
 
 
 class Post(TimestampMixin, Base):
     __tablename__ = "posts"
     __table_args__ = (
+        CheckConstraint("status IN ('open', 'closed')", name="status"),
+        # NULL 不参与 CHECK 判定，因此「未分类」是合法值。
         CheckConstraint(
-            "status IN ('open', 'planned', 'in_progress', 'completed', 'closed')",
-            name="status",
+            "category IN ('backlog', 'planned', 'started', 'completed',"
+            " 'not_planned', 'duplicate')",
+            name="category",
         ),
         # keyset 分页 (board_id, created_at DESC, id DESC)：升序索引可反向扫描。
         Index("ix_posts_board_keyset", "board_id", "created_at", "id"),
@@ -45,6 +69,15 @@ class Post(TimestampMixin, Base):
 
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="open", server_default="open"
+    )
+    # 处置分类（可选）；status 由它派生，任何写路径都必须经 status_for() 重算。
+    category: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # 作者主动关闭：与「我们决定不做」无关，因此不进 category。
+    closed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    closed_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
 
     author_id: Mapped[int | None] = mapped_column(

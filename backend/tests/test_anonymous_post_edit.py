@@ -157,7 +157,7 @@ async def test_anonymous_author_cannot_edit_closed_post(
     insert_board(sqlite_conn)
     created = await anonymous_post(client)
     sqlite_conn.execute(
-        "UPDATE posts SET status = 'closed' WHERE id = ?",
+        "UPDATE posts SET status = 'closed', category = 'not_planned' WHERE id = ?",
         (created["id"].replace("-", ""),),
     )
     sqlite_conn.commit()
@@ -297,9 +297,7 @@ async def test_closed_post_has_no_close_flag(client: AsyncClient, sqlite_conn) -
         json={"title": "要被关掉的反馈", "content": doc()},
     )
     post_id = created.json()["id"]
-    closed = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "closed"}
-    )
+    closed = await client.post(f"/api/v1/posts/{post_id}/close")
     assert closed.status_code == 200, closed.text
 
     body = closed.json()

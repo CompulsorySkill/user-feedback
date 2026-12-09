@@ -4,17 +4,28 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.board import BoardRef
 from app.schemas.common import UTCModel
+from app.schemas.enums import (
+    PostCategory,
+    PostStatus,
+    PostTimelineEventType,
+    RequirementPriority,
+    RequirementStatus,
+)
 from app.schemas.tag import TagRef
 
-PostStatus = Literal["open", "planned", "in_progress", "completed", "closed"]
-PostTimelineEventType = Literal[
-    "created", "status_changed", "task_accepted", "task_completed", "edited"
+__all__ = [
+    "PostCategory",
+    "PostRequirementRef",
+    "PostStatus",
+    "PostTimelineEventType",
+    "RequirementPriority",
+    "RequirementStatus",
 ]
 
 
@@ -37,6 +48,7 @@ class PostSummary(UTCModel):
     title: str
     excerpt: str
     status: PostStatus
+    category: PostCategory | None = None
     vote_count: int
     comment_count: int
     author_name: str | None
@@ -50,17 +62,11 @@ class PostSummary(UTCModel):
 class PostTimelineEvent(UTCModel):
     id: int
     event_type: PostTimelineEventType
-    from_status: PostStatus | None
-    to_status: PostStatus | None
+    # 两列承载 category 值（NULL = 未分类），列名沿用历史命名。
+    from_status: PostCategory | None
+    to_status: PostCategory | None
     actor_name: str | None
     created_at: datetime
-
-
-class PostTaskInfo(UTCModel):
-    assignee_id: int | None
-    assignee_name: str
-    accepted_at: datetime
-    completed_at: datetime | None
 
 
 class PostNeighbor(UTCModel):
@@ -78,6 +84,16 @@ class PostReference(BaseModel):
     title: str
 
 
+class PostRequirementRef(BaseModel):
+    """反馈详情里的「相关需求项」摘要。"""
+
+    id: uuid.UUID
+    title: str
+    status: RequirementStatus
+    priority: RequirementPriority
+    is_public: bool
+
+
 class PostDetail(PostSummary):
     board: BoardRef
     content: dict[str, Any]
@@ -86,13 +102,18 @@ class PostDetail(PostSummary):
     contact: str | None = None
     # 服务端算好的能力位，前端只用于入口显隐：「我是谁」不再当作「我能做什么」。
     can_edit: bool = False
+    # 作者的「不再需要了」单向关闭；与管理员设的 category 无关。
     can_close: bool = False
     # 看板层面的许可（与反馈是否 closed 无关，前端仍需自己判断 closed）。
     can_act: bool = False
+    can_manage_category: bool = False
+    can_manage_requirements: bool = False
+    can_reopen: bool = False
+    # 作者主动关闭的时间；管理员把分类置为终态不会写它。
+    closed_at: datetime | None = None
     timeline: list[PostTimelineEvent] = Field(default_factory=list)
-    task: PostTaskInfo | None = None
-    can_accept_task: bool = False
-    can_complete_task: bool = False
+    # 关联需求项：非管理员只拿到 is_public 的那些。
+    requirements: list[PostRequirementRef] = Field(default_factory=list)
     previous: list[PostNeighbor] = Field(default_factory=list)
     next: list[PostNeighbor] = Field(default_factory=list)
     references: list[PostReference] = Field(default_factory=list)
@@ -131,8 +152,10 @@ class PostCreateRequest(BaseModel):
         return text or None
 
 
-class PostStatusUpdate(BaseModel):
-    status: PostStatus
+class PostCategoryUpdate(BaseModel):
+    """管理员设置处置分类；null = 未分类。`status` 由服务端派生，不接受写入。"""
+
+    category: PostCategory | None = None
 
 
 class PostUpdateRequest(BaseModel):

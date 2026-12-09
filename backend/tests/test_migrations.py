@@ -21,10 +21,12 @@ EXPECTED_TABLES = {
     "comments",
     "posts",
     "post_mentions",
+    "post_requirements",
     "post_tags",
-    "post_tasks",
     "post_timeline_events",
     "rate_limit_counters",
+    "requirement_assignees",
+    "requirements",
     "tags",
     "uploads",
     "users",
@@ -62,7 +64,7 @@ def test_upgrade_creates_all_tables(sqlite_conn: sqlite3.Connection) -> None:
     assert _tables(sqlite_conn) == EXPECTED_TABLES
 
     version = sqlite_conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version == ("0015_board_permissions_two_keys",)
+    assert version == ("0016_requirement_items",)
 
 
 def test_role_migration_resets_historical_admins(tmp_path) -> None:
@@ -225,7 +227,8 @@ def test_timeline_backfills_created_event(tmp_path) -> None:
         ).fetchone()
     finally:
         conn.close()
-    assert event == ("created", "open", 1, "Alice")
+    # `created` 事件的 to_status 在 0016 里被清成 NULL（那是 status 值，不是分类值）。
+    assert event == ("created", None, 1, "Alice")
 
 
 def test_mentions_backfill_from_content(tmp_path) -> None:
@@ -296,3 +299,229 @@ def test_created_at_server_default_present(sqlite_conn: sqlite3.Connection) -> N
     _insert_board(sqlite_conn)
     created_at = sqlite_conn.execute("SELECT created_at FROM boards").fetchone()[0]
     assert created_at is not None
+
+
+def test_post_category_backfill(tmp_path) -> None:
+    """旧五态 status 落到 (status, category)，closed 必须拿到一个终态分类。"""
+    db_path = tmp_path / "category-backfill.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(config, "0015_board_permissions_two_keys")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("INSERT INTO boards (slug, name) VALUES ('general', 'General')")
+        for status in ("open", "planned", "in_progress", "completed", "closed"):
+            conn.execute(
+                "INSERT INTO posts (id, board_id, title, content, status)"
+                " VALUES (?, 1, ?, '{}', ?)",
+                (uuid.uuid4().hex, status, status),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(config, "head")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = dict(
+            conn.execute(
+                "SELECT title, status || '|' || COALESCE(category, '-') FROM posts"
+            ).fetchall()
+        )
+    finally:
+        conn.close()
+    assert rows == {
+        "open": "open|-",
+        "planned": "open|planned",
+        "in_progress": "open|started",
+        "completed": "closed|completed",
+        "closed": "closed|not_planned",
+    }
+
+
+def test_post_category_check_constraint(sqlite_conn: sqlite3.Connection) -> None:
+    _insert_board(sqlite_conn)
+    post_id = _insert_post(sqlite_conn)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        sqlite_conn.execute("UPDATE posts SET category='bogus' WHERE id=?", (post_id,))
+
+
+def test_post_tasks_backfill_to_requirements(tmp_path) -> None:
+    """每行旧任务生成一条需求项 + 关联 + 单指派人，然后整表 drop。"""
+    db_path = tmp_path / "task-backfill.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(config, "0015_board_permissions_two_keys")
+
+    done_post = uuid.uuid4().hex
+    open_post = uuid.uuid4().hex
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO users (id, email, display_name) VALUES (1, 'a@example.com', 'Alice')"
+        )
+        conn.execute("INSERT INTO boards (slug, name) VALUES ('general', 'General')")
+        for post_id, title, status in (
+            (done_post, "done", "completed"),
+            (open_post, "open", "in_progress"),
+        ):
+            conn.execute(
+                "INSERT INTO posts (id, board_id, title, content, status)"
+                " VALUES (?, 1, ?, '{}', ?)",
+                (post_id, title, status),
+            )
+        conn.execute(
+            "INSERT INTO post_tasks (post_id, assignee_id, assignee_name,"
+            " accepted_at, completed_at) VALUES (?, 1, 'Alice',"
+            " '2026-01-01 10:00:00.000000', '2026-01-03 10:00:00.000000')",
+            (done_post,),
+        )
+        conn.execute(
+            "INSERT INTO post_tasks (post_id, assignee_id, assignee_name,"
+            " accepted_at, completed_at) VALUES (?, 1, 'Alice',"
+            " '2026-02-01 10:00:00.000000', NULL)",
+            (open_post,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(config, "head")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        assert (
+            conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='post_tasks'"
+            ).fetchone()
+            is None
+        )
+        rows = conn.execute(
+            "SELECT r.title, r.status, r.priority, r.is_public,"
+            " r.started_at IS NOT NULL, r.completed_at IS NOT NULL,"
+            " r.completed_by_name, p.title"
+            " FROM requirements r"
+            " JOIN post_requirements pr ON pr.requirement_id = r.id"
+            " JOIN posts p ON p.id = pr.post_id"
+            " ORDER BY r.title"
+        ).fetchall()
+        assignees = conn.execute(
+            "SELECT r.title, ra.user_id, ra.name FROM requirement_assignees ra"
+            " JOIN requirements r ON r.id = ra.requirement_id ORDER BY r.title"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    assert rows == [
+        ("done", "completed", "medium", 0, 1, 1, "Alice", "done"),
+        ("open", "started", "medium", 0, 1, 0, None, "open"),
+    ]
+    assert assignees == [("done", 1, "Alice"), ("open", 1, "Alice")]
+
+
+def test_timeline_vocabulary_rewritten(tmp_path) -> None:
+    db_path = tmp_path / "timeline-rewrite.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(config, "0015_board_permissions_two_keys")
+
+    post_id = uuid.uuid4().hex
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute("INSERT INTO boards (slug, name) VALUES ('general', 'General')")
+        conn.execute(
+            "INSERT INTO posts (id, board_id, title, content) VALUES (?, 1, 'x', '{}')",
+            (post_id,),
+        )
+        events = [
+            ("status_changed", "open", "planned"),
+            ("status_changed", "planned", "in_progress"),
+            ("status_changed", "in_progress", "completed"),
+            ("status_changed", "completed", "closed"),
+            ("task_accepted", None, None),
+            ("task_completed", None, None),
+        ]
+        for event_type, from_status, to_status in events:
+            conn.execute(
+                "INSERT INTO post_timeline_events (post_id, event_type, from_status,"
+                " to_status, actor_name) VALUES (?, ?, ?, ?, 'Alice')",
+                (post_id, event_type, from_status, to_status),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.upgrade(config, "head")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT event_type, from_status, to_status FROM post_timeline_events"
+            " ORDER BY id"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert rows == [
+        ("category_changed", None, "planned"),
+        ("category_changed", "planned", "started"),
+        ("category_changed", "started", "completed"),
+        ("category_changed", "completed", "not_planned"),
+        ("category_changed", None, "started"),
+        ("category_changed", None, "completed"),
+    ]
+
+
+def test_downgrade_restores_post_tasks(tmp_path) -> None:
+    """单关联 + 单指派的需求项能反推回旧表；不可逆的行丢弃但不报错。"""
+    db_path = tmp_path / "task-downgrade.db"
+    config = alembic_config(f"sqlite+aiosqlite:///{db_path.as_posix()}")
+    command.upgrade(config, "head")
+
+    post_id = uuid.uuid4().hex
+    requirement_id = uuid.uuid4().hex
+    conn = sqlite3.connect(db_path)
+    try:
+        conn.execute(
+            "INSERT INTO users (id, email, display_name) VALUES (1, 'a@example.com', 'Alice')"
+        )
+        conn.execute("INSERT INTO boards (slug, name) VALUES ('general', 'General')")
+        conn.execute(
+            "INSERT INTO posts (id, board_id, title, content, status, category)"
+            " VALUES (?, 1, 'x', '{}', 'closed', 'completed')",
+            (post_id,),
+        )
+        conn.execute(
+            "INSERT INTO requirements (id, title, status, priority, is_public,"
+            " started_at, completed_at, completed_by_id, completed_by_name)"
+            " VALUES (?, 'x', 'completed', 'medium', 0,"
+            " '2026-01-01 10:00:00.000000', '2026-01-03 10:00:00.000000', 1, 'Alice')",
+            (requirement_id,),
+        )
+        conn.execute(
+            "INSERT INTO post_requirements (post_id, requirement_id) VALUES (?, ?)",
+            (post_id, requirement_id),
+        )
+        conn.execute(
+            "INSERT INTO requirement_assignees (requirement_id, user_id, name)"
+            " VALUES (?, 1, 'Alice')",
+            (requirement_id,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    command.downgrade(config, "0015_board_permissions_two_keys")
+
+    conn = sqlite3.connect(db_path)
+    try:
+        tasks = conn.execute(
+            "SELECT post_id, assignee_id, assignee_name, completed_at IS NOT NULL"
+            " FROM post_tasks"
+        ).fetchall()
+        post = conn.execute(
+            "SELECT status FROM posts WHERE id=?", (post_id,)
+        ).fetchone()
+    finally:
+        conn.close()
+    assert tasks == [(post_id, 1, "Alice", 1)]
+    assert post == ("completed",)

@@ -480,8 +480,12 @@ async def test_post_rate_limit_allows_five_per_window(
 
 
 async def test_vote_rate_limit_allows_twenty_per_window(
-    client: AsyncClient, sqlite_conn
+    client: AsyncClient, sqlite_conn, monkeypatch
 ) -> None:
+    # 固定窗口按墙钟切分（vote = 20 / 5min）：整批请求若跨了窗口边界，
+    # 第 21 次会落进新窗口而返回 200。这里把窗口起点钉死，
+    # 让断言只反映「同一窗口内第 21 次被拒」这件事。
+    monkeypatch.setattr("app.core.rate_limit._window_start", lambda _seconds: BASE)
     board_id = insert_board(sqlite_conn)
     post_id = await _post_id(sqlite_conn, board_id=board_id)
 

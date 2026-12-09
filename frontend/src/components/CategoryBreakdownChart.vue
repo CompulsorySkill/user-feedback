@@ -2,30 +2,46 @@
 import { VisDonut, VisSingleContainer } from '@unovis/vue';
 import { computed, ref } from 'vue';
 
-import type { StatusSlice } from '@/api/types';
+import type { CategorySlice } from '@/api/types';
 import { ChartContainer, type ChartConfig } from '@/components/ui/chart';
-import { formatCount, STATUS_LABELS, STATUS_TONES } from '@/utils/stats';
+import { categoryLabel } from '@/utils/category';
+import { formatCount } from '@/utils/stats';
 
 const props = defineProps<{
-  slices: StatusSlice[];
+  slices: CategorySlice[];
 }>();
 
-// 后端恒定返回五档（缺的填 0），顺序也是后端定的，这里只做展示映射。
+// 后端恒定返回 7 档（含未分类，缺的填 0），顺序也是后端定的，这里只做展示映射。
+const TONES = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+];
+
+function keyOf(slice: CategorySlice): string {
+  return slice.category ?? 'unclassified';
+}
+
 const rows = computed(() =>
-  props.slices.map((slice) => ({
+  props.slices.map((slice, index) => ({
     ...slice,
-    label: STATUS_LABELS[slice.status] ?? slice.status,
-    color: STATUS_TONES[slice.status] ?? 'var(--chart-1)',
+    key: keyOf(slice),
+    label: categoryLabel(slice.category),
+    // 7 档只有 5 个图表色：按固定顺序循环分配，同一天同一档颜色永远一致。
+    color: TONES[index % TONES.length],
   })),
 );
 
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0));
 
-const value = (slice: StatusSlice) => slice.count;
-const colorFor = (slice: StatusSlice) => STATUS_TONES[slice.status] ?? 'var(--chart-1)';
+const value = (slice: CategorySlice) => slice.count;
+const colorFor = (slice: CategorySlice) =>
+  TONES[props.slices.indexOf(slice) % TONES.length] ?? 'var(--chart-1)';
 
 const chartConfig = computed<ChartConfig>(() =>
-  Object.fromEntries(rows.value.map((row) => [row.status, { label: row.label, color: row.color }])),
+  Object.fromEntries(rows.value.map((row) => [row.key, { label: row.label, color: row.color }])),
 );
 
 function share(count: number): string {
@@ -109,7 +125,7 @@ const activeRow = computed(() =>
           top: `${anchorY}px`,
           transform: anchorX > 96 ? 'translate(-100%, -50%)' : 'translate(12px, -50%)',
         }"
-        data-status-tooltip
+        data-category-tooltip
       >
         <div class="flex items-center gap-2">
           <span
@@ -126,12 +142,12 @@ const activeRow = computed(() =>
       </div>
     </div>
 
-    <ul class="flex min-w-0 flex-1 flex-col gap-1.5" data-status-legend>
+    <ul class="flex min-w-0 flex-1 flex-col gap-1.5" data-category-legend>
       <li
         v-for="row in rows"
-        :key="row.status"
+        :key="row.key"
         class="flex items-center gap-2 text-xs"
-        data-status-row
+        data-category-row
       >
         <span
           class="size-2.5 shrink-0 rounded-full"

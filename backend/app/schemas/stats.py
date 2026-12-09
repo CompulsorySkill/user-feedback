@@ -12,7 +12,7 @@ from pydantic import BaseModel
 
 
 class StatsCounts(BaseModel):
-    """反馈口径四项 + 两个任务数 + 活跃人数（登录 / 匿名分开）。"""
+    """反馈口径四项 + 两个需求项数 + 活跃人数（登录 / 匿名分开）。"""
 
     posts: int
     unclosed: int
@@ -20,8 +20,8 @@ class StatsCounts(BaseModel):
     recent: int
     active_users: int
     active_anonymous: int
-    tasks_open: int
-    tasks_done: int
+    requirements_open: int
+    requirements_done: int
 
 
 class DailyPoint(BaseModel):
@@ -36,9 +36,9 @@ class ActivePoint(BaseModel):
     counts: dict[str, int]
 
 
-class TaskDailyPoint(BaseModel):
+class RequirementDailyPoint(BaseModel):
     date: DateType
-    accepted: int
+    created: int
     completed: int
 
 
@@ -48,8 +48,10 @@ class AssigneeSlice(BaseModel):
     done: int
 
 
-class StatusSlice(BaseModel):
-    status: str
+class CategorySlice(BaseModel):
+    """`category` 为 null = 未分类。"""
+
+    category: str | None
     count: int
 
 
@@ -67,13 +69,13 @@ class ActiveUserSlice(BaseModel):
     actions: int
 
 
-class TaskStats(BaseModel):
-    """任务以「反馈」为单位：`post_tasks` 每篇最多一行。"""
+class RequirementStats(BaseModel):
+    """需求项以「需求项」为单位；与反馈的 category 不做联动。"""
 
     total: int
     open: int
     done: int
-    pending: int
+    unassigned: int
     completion_rate: float
     avg_days: float | None
 
@@ -92,8 +94,8 @@ class StatsSummary(BaseModel):
     series: list[DailyPoint]
     active_user_series: list[ActivePoint]
     top_users: list[ActiveUserSlice]
-    tasks: TaskStats
-    task_series: list[TaskDailyPoint]
-    task_assignees: list[AssigneeSlice]
-    status_breakdown: list[StatusSlice]
+    requirements: RequirementStats
+    requirement_series: list[RequirementDailyPoint]
+    requirement_assignees: list[AssigneeSlice]
+    category_breakdown: list[CategorySlice]
     board_breakdown: list[BoardSlice]

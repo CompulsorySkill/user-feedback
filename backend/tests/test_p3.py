@@ -254,16 +254,22 @@ async def _create_post_for(
     )
 
 
-async def test_admin_can_change_any_status(client: AsyncClient, sqlite_conn) -> None:
+async def test_admin_can_set_category(client: AsyncClient, sqlite_conn) -> None:
     await login(client, ADMIN_EMAIL)
     post_id = await _create_post_for(client, sqlite_conn, author_id=None)
 
     response = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "planned"}
+        f"/api/v1/posts/{post_id}/category", json={"category": "planned"}
     )
 
     assert response.status_code == 200
-    assert response.json()["status"] == "planned"
+    assert response.json()["category"] == "planned"
+    assert response.json()["status"] == "open"
+    # 终态分类会把派生出来的 status 带到 closed。
+    closed = await client.patch(
+        f"/api/v1/posts/{post_id}/category", json={"category": "completed"}
+    )
+    assert closed.json()["status"] == "closed"
 
 
 async def test_author_can_only_close_once(client: AsyncClient, sqlite_conn) -> None:
@@ -271,20 +277,17 @@ async def test_author_can_only_close_once(client: AsyncClient, sqlite_conn) -> N
     me = (await client.get("/api/v1/auth/me")).json()
     post_id = await _create_post_for(client, sqlite_conn, author_id=me["user"]["id"])
 
-    closed = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "closed"}
-    )
-    reopened = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "open"}
-    )
+    closed = await client.post(f"/api/v1/posts/{post_id}/close")
+    again = await client.post(f"/api/v1/posts/{post_id}/close")
     planned = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "planned"}
+        f"/api/v1/posts/{post_id}/category", json={"category": "planned"}
     )
 
     assert closed.status_code == 200
     assert closed.json()["status"] == "closed"
-    assert reopened.status_code == 403
-    assert reopened.json()["code"] == "STATUS_FORBIDDEN"
+    assert again.status_code == 409
+    assert again.json()["code"] == "POST_ALREADY_CLOSED"
+    # 作者不能设置分类：那是管理员的处置结论。
     assert planned.status_code == 403
 
 
@@ -293,12 +296,10 @@ async def test_anonymous_post_cannot_change_status(
 ) -> None:
     post_id = await _create_post_for(client, sqlite_conn, author_id=None)
 
-    response = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "closed"}
-    )
+    response = await client.post(f"/api/v1/posts/{post_id}/close")
 
     assert response.status_code == 403
-    assert response.json()["code"] == "STATUS_FORBIDDEN"
+    assert response.json()["code"] == "IDENTITY_REQUIRED"
 
 
 async def test_closed_post_rejects_author_edit_but_allows_admin(

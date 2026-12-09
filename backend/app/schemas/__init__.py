@@ -18,9 +18,9 @@ from app.schemas.common import Page
 from app.schemas.health import HealthResponse
 from app.schemas.post import (
     ClientEnvironment,
+    PostCategoryUpdate,
     PostCreateRequest,
     PostDetail,
-    PostStatusUpdate,
     PostSummary,
     PostUpdateRequest,
 )
@@ -49,7 +49,7 @@ __all__ = [
     "Page",
     "PostCreateRequest",
     "PostDetail",
-    "PostStatusUpdate",
+    "PostCategoryUpdate",
     "PostSummary",
     "PostUpdateRequest",
     "SSOLoginRequest",

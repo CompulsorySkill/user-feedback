@@ -28,10 +28,10 @@ vi.mock('@/components/ActiveUserChart.vue', () => ({
   }),
 }));
 
-vi.mock('@/components/TaskTrendChart.vue', () => ({
+vi.mock('@/components/RequirementTrendChart.vue', () => ({
   default: defineComponent({
     props: ['points'],
-    setup: (props) => () => h('div', { 'data-task-trend': '' }, `${props.points.length} 天`),
+    setup: (props) => () => h('div', { 'data-requirement-trend': '' }, `${props.points.length} 天`),
   }),
 }));
 
@@ -81,8 +81,8 @@ function summary(overrides: Partial<StatsSummary> = {}): StatsSummary {
       recent: 11,
       active_users: 6,
       active_anonymous: 3,
-      tasks_open: 2,
-      tasks_done: 3,
+      requirements_open: 2,
+      requirements_done: 3,
     },
     series: series(30, [1, 0, 2]),
     active_user_series: activeSeries(30, [
@@ -90,26 +90,28 @@ function summary(overrides: Partial<StatsSummary> = {}): StatsSummary {
       { u1: 1, u2: 1, anonymous: 1, other: 1 },
       { u2: 1, anonymous: 1 },
     ]),
-    task_series: series(30).map((point) => ({ ...point, accepted: 0, completed: 0 })),
-    task_assignees: [],
+    requirement_series: series(30).map((point) => ({ ...point, created: 0, completed: 0 })),
+    requirement_assignees: [],
     top_users: [
       { user_id: 1, name: 'Alice', actions: 9 },
       { user_id: 2, name: 'bob@example.com', actions: 4 },
     ],
-    tasks: {
+    requirements: {
       total: 5,
       open: 2,
       done: 3,
-      pending: 1,
+      unassigned: 1,
       completion_rate: 0.6,
       avg_days: 1.5,
     },
-    status_breakdown: [
-      { status: 'open', count: 40 },
-      { status: 'planned', count: 10 },
-      { status: 'in_progress', count: 8 },
-      { status: 'completed', count: 15 },
-      { status: 'closed', count: 55 },
+    category_breakdown: [
+      { category: null, count: 40 },
+      { category: 'backlog', count: 10 },
+      { category: 'planned', count: 8 },
+      { category: 'started', count: 15 },
+      { category: 'completed', count: 40 },
+      { category: 'not_planned', count: 15 },
+      { category: 'duplicate', count: 0 },
     ],
     board_breakdown: [
       { slug: 'product', name: '功能建议', count: 100 },
@@ -121,12 +123,14 @@ function summary(overrides: Partial<StatsSummary> = {}): StatsSummary {
 
 function emptyBreaks(): Partial<StatsSummary> {
   return {
-    status_breakdown: [
-      { status: 'open', count: 0 },
-      { status: 'planned', count: 0 },
-      { status: 'in_progress', count: 0 },
-      { status: 'completed', count: 0 },
-      { status: 'closed', count: 0 },
+    category_breakdown: [
+      { category: null, count: 0 },
+      { category: 'backlog', count: 0 },
+      { category: 'planned', count: 0 },
+      { category: 'started', count: 0 },
+      { category: 'completed', count: 0 },
+      { category: 'not_planned', count: 0 },
+      { category: 'duplicate', count: 0 },
     ],
     board_breakdown: [{ slug: 'product', name: '功能建议', count: 0 }],
   };
@@ -278,17 +282,19 @@ describe('AdminStatsView 分布', () => {
     mocks.getStats.mockResolvedValue(summary());
   });
 
-  it('状态图例固定五档并带占比', async () => {
+  it('分类图例固定七档并带占比', async () => {
     const wrapper = await mountView();
 
-    const rows = wrapper.findAll('[data-status-row]');
-    expect(rows).toHaveLength(5);
+    const rows = wrapper.findAll('[data-category-row]');
+    expect(rows).toHaveLength(7);
     expect(rows.map((row) => row.text())).toEqual([
-      expect.stringContaining('待处理'),
-      expect.stringContaining('已规划'),
+      expect.stringContaining('待分类'),
+      expect.stringContaining('待排期'),
+      expect.stringContaining('已计划'),
       expect.stringContaining('进行中'),
       expect.stringContaining('已完成'),
-      expect.stringContaining('已关闭'),
+      expect.stringContaining('不计划'),
+      expect.stringContaining('重复'),
     ]);
     // 40 / 128 ≈ 31%
     expect(rows[0].text()).toContain('31%');
@@ -314,14 +320,14 @@ describe('AdminStatsView 分布', () => {
     mocks.getStats.mockResolvedValue(summary(emptyBreaks()));
     const wrapper = await mountView();
 
-    expect(wrapper.find('[data-empty-status]').exists()).toBe(true);
+    expect(wrapper.find('[data-empty-category]').exists()).toBe(true);
     expect(wrapper.find('[data-empty-board]').exists()).toBe(true);
-    expect(wrapper.find('[data-status-row]').exists()).toBe(false);
+    expect(wrapper.find('[data-category-row]').exists()).toBe(false);
     expect(wrapper.find('[data-board-row]').exists()).toBe(false);
   });
 });
 
-describe('AdminStatsView 活跃用户与任务', () => {
+describe('AdminStatsView 活跃用户与需求项', () => {
   beforeEach(() => {
     mocks.getStats.mockReset();
     mocks.replace.mockClear();
@@ -358,8 +364,8 @@ describe('AdminStatsView 活跃用户与任务', () => {
           recent: 0,
           active_users: 0,
           active_anonymous: 0,
-          tasks_open: 0,
-          tasks_done: 0,
+          requirements_open: 0,
+          requirements_done: 0,
         },
         active_user_series: activeSeries(30),
         top_users: [],
@@ -372,25 +378,25 @@ describe('AdminStatsView 活跃用户与任务', () => {
     expect(wrapper.find('[data-empty-active]').exists()).toBe(true);
   });
 
-  it('任务概览显示五项数字与完成率进度条', async () => {
+  it('需求项概览显示五项数字与完成率进度条', async () => {
     const wrapper = await mountView();
 
-    const overview = wrapper.get('[data-task-overview]');
-    expect(overview.text()).toContain('任务总数');
-    expect(overview.text()).toContain('待认领');
+    const overview = wrapper.get('[data-requirement-overview]');
+    expect(overview.text()).toContain('需求项总数');
+    expect(overview.text()).toContain('无人负责');
     expect(overview.text()).toContain('完成率 60%');
     expect(overview.text()).toContain('1.5 天');
-    expect(overview.get('[data-task-progress]').attributes('aria-valuenow')).toBe('60');
+    expect(overview.get('[data-requirement-progress]').attributes('aria-valuenow')).toBe('60');
   });
 
-  it('没有已完成任务时不编造平均时长', async () => {
+  it('没有已完成需求项时不编造平均时长', async () => {
     mocks.getStats.mockResolvedValue(
       summary({
-        tasks: {
+        requirements: {
           total: 1,
           open: 1,
           done: 0,
-          pending: 0,
+          unassigned: 0,
           completion_rate: 0,
           avg_days: null,
         },
@@ -398,20 +404,20 @@ describe('AdminStatsView 活跃用户与任务', () => {
     );
     const wrapper = await mountView();
 
-    const overview = wrapper.get('[data-task-overview]');
+    const overview = wrapper.get('[data-requirement-overview]');
     expect(overview.text()).toContain('—');
     expect(overview.text()).not.toContain('NaN');
-    expect(overview.get('[data-task-progress]').attributes('aria-valuenow')).toBe('0');
+    expect(overview.get('[data-requirement-progress]').attributes('aria-valuenow')).toBe('0');
   });
 
   it('一个任务都没有时隐藏进度条并说明', async () => {
     mocks.getStats.mockResolvedValue(
       summary({
-        tasks: {
+        requirements: {
           total: 0,
           open: 0,
           done: 0,
-          pending: 2,
+          unassigned: 2,
           completion_rate: 0,
           avg_days: null,
         },
@@ -419,11 +425,11 @@ describe('AdminStatsView 活跃用户与任务', () => {
     );
     const wrapper = await mountView();
 
-    const overview = wrapper.get('[data-task-overview]');
-    expect(overview.text()).toContain('还没有任务');
-    expect(overview.find('[data-task-progress]').exists()).toBe(false);
+    const overview = wrapper.get('[data-requirement-overview]');
+    expect(overview.text()).toContain('还没有需求项');
+    expect(overview.find('[data-requirement-progress]').exists()).toBe(false);
     // 待认领仍然要显示：没有任务不等于没有 @。
-    expect(overview.text()).toContain('待认领');
+    expect(overview.text()).toContain('无人负责');
   });
 });
 
@@ -460,12 +466,14 @@ describe('AdminStatsView 状态分布的看板筛选', () => {
     mocks.getStats.mockResolvedValue(
       summary({
         board: { slug: 'bugs', name: '问题反馈' },
-        status_breakdown: [
-          { status: 'open', count: 5 },
-          { status: 'planned', count: 0 },
-          { status: 'in_progress', count: 0 },
-          { status: 'completed', count: 0 },
-          { status: 'closed', count: 0 },
+        category_breakdown: [
+          { category: null, count: 5 },
+          { category: 'backlog', count: 0 },
+          { category: 'planned', count: 0 },
+          { category: 'started', count: 0 },
+          { category: 'completed', count: 0 },
+          { category: 'not_planned', count: 0 },
+          { category: 'duplicate', count: 0 },
         ],
       }),
     );
@@ -473,9 +481,9 @@ describe('AdminStatsView 状态分布的看板筛选', () => {
 
     expect(mocks.getStats).toHaveBeenLastCalledWith({ days: 30, board: 'bugs' });
     expect(wrapper.find('[data-board-filter-hint]').text()).toContain('问题反馈');
-    expect(wrapper.findAll('[data-status-row]')).toHaveLength(5);
+    expect(wrapper.findAll('[data-category-row]')).toHaveLength(7);
 
-    // 看板视角：五个全站标记（活跃用户 / 看板分布 / 任务概览 / 任务流转 / 负责人）。
+    // 看板视角：五个全站标记（活跃用户 / 看板分布 / 需求项概览 / 需求项流转 / 负责人）。
     expect(wrapper.findAll('[data-site-scope]')).toHaveLength(5);
   });
 
@@ -515,36 +523,36 @@ describe('AdminStatsView 任务图表', () => {
   it('有流转时渲染趋势图并给出窗口合计', async () => {
     mocks.getStats.mockResolvedValue(
       summary({
-        task_series: series(30).map((point, index) => ({
+        requirement_series: series(30).map((point, index) => ({
           ...point,
-          accepted: index === 28 ? 2 : 0,
+          created: index === 28 ? 2 : 0,
           completed: index === 29 ? 1 : 0,
         })),
       }),
     );
     const wrapper = await mountView();
 
-    expect(wrapper.find('[data-task-trend]').exists()).toBe(true);
+    expect(wrapper.find('[data-requirement-trend]').exists()).toBe(true);
     // 图例把颜色和数字绑在一起，不再只靠一句话。
-    const legend = wrapper.get('[data-task-flow-legend]');
-    expect(legend.text()).toContain('接受');
+    const legend = wrapper.get('[data-requirement-flow-legend]');
+    expect(legend.text()).toContain('新建');
     expect(legend.text()).toContain('2');
     expect(legend.text()).toContain('完成');
     expect(legend.text()).toContain('1');
-    expect(wrapper.find('[data-empty-task-flow]').exists()).toBe(false);
+    expect(wrapper.find('[data-empty-requirement-flow]').exists()).toBe(false);
   });
 
   it('没有流转时趋势图走 Empty', async () => {
     const wrapper = await mountView();
 
-    expect(wrapper.find('[data-task-trend]').exists()).toBe(false);
-    expect(wrapper.find('[data-empty-task-flow]').exists()).toBe(true);
+    expect(wrapper.find('[data-requirement-trend]').exists()).toBe(false);
+    expect(wrapper.find('[data-empty-requirement-flow]').exists()).toBe(true);
   });
 
   it('负责人榜单按接口顺序渲染，未完成与已完成分段', async () => {
     mocks.getStats.mockResolvedValue(
       summary({
-        task_assignees: [
+        requirement_assignees: [
           { name: '林小满', open: 1, done: 3 },
           { name: '陈亦', open: 2, done: 0 },
         ],

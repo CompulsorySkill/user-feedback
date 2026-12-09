@@ -32,7 +32,17 @@ export interface BoardRef {
   name: string;
 }
 
-export type PostStatus = 'open' | 'planned' | 'in_progress' | 'completed' | 'closed';
+/** 活跃度：只表示「还要不要管」；由服务端按 category / 作者关闭派生。 */
+export type PostStatus = 'open' | 'closed';
+
+/** 处置分类；null 表示还没人看过这条反馈。 */
+export type PostCategory =
+  | 'backlog'
+  | 'planned'
+  | 'started'
+  | 'completed'
+  | 'not_planned'
+  | 'duplicate';
 
 export interface TagRef {
   id: number;
@@ -57,6 +67,7 @@ export interface PostSummary {
   title: string;
   excerpt: string;
   status: PostStatus;
+  category: PostCategory | null;
   vote_count: number;
   comment_count: number;
   author_name: string | null;
@@ -77,25 +88,28 @@ export interface ClientEnvironment {
 
 export type PostTimelineEventType =
   | 'created'
-  | 'status_changed'
-  | 'task_accepted'
-  | 'task_completed'
+  | 'category_changed'
+  | 'closed_by_author'
+  | 'reopened'
   | 'edited';
 
 export interface PostTimelineEvent {
   id: number;
   event_type: PostTimelineEventType;
-  from_status: PostStatus | null;
-  to_status: PostStatus | null;
+  /** 两列承载分类值（null = 未分类），列名沿用历史命名。 */
+  from_status: PostCategory | null;
+  to_status: PostCategory | null;
   actor_name: string | null;
   created_at: string;
 }
 
-export interface PostTaskInfo {
-  assignee_id: number | null;
-  assignee_name: string;
-  accepted_at: string;
-  completed_at: string | null;
+/** 反馈详情里的「相关需求项」摘要。 */
+export interface PostRequirementRef {
+  id: string;
+  title: string;
+  status: RequirementStatus;
+  priority: RequirementPriority;
+  is_public: boolean;
 }
 
 export interface PostDetail extends PostSummary {
@@ -112,10 +126,14 @@ export interface PostDetail extends PostSummary {
   can_close: boolean;
   /** 看板层面的许可；按钮仍需自己判断反馈是否 `closed`。 */
   can_act: boolean;
+  can_manage_category: boolean;
+  can_manage_requirements: boolean;
+  can_reopen: boolean;
+  /** 作者主动关闭的时间；管理员把分类置为终态不会写它。 */
+  closed_at: string | null;
   timeline: PostTimelineEvent[];
-  task: PostTaskInfo | null;
-  can_accept_task: boolean;
-  can_complete_task: boolean;
+  /** 关联需求项：非管理员只拿到公开的那些。 */
+  requirements: PostRequirementRef[];
   /** 同看板更早 / 更晚的各 5 条，均按时间正序。 */
   previous: PostNeighbor[];
   next: PostNeighbor[];
@@ -221,8 +239,8 @@ export interface StatsCounts {
   active_users: number;
   /** 窗口内活跃的匿名设备数（按 token 去重），单独计数、不计入 active_users。 */
   active_anonymous: number;
-  tasks_open: number;
-  tasks_done: number;
+  requirements_open: number;
+  requirements_done: number;
 }
 
 export interface ActivePoint {
@@ -231,9 +249,9 @@ export interface ActivePoint {
   counts: Record<string, number>;
 }
 
-export interface TaskDailyPoint {
+export interface RequirementDailyPoint {
   date: string;
-  accepted: number;
+  created: number;
   completed: number;
 }
 
@@ -249,8 +267,9 @@ export interface PostTrendPoint {
   count: number;
 }
 
-export interface StatusSlice {
-  status: PostStatus;
+export interface CategorySlice {
+  /** null = 未分类。 */
+  category: PostCategory | null;
   count: number;
 }
 
@@ -268,15 +287,16 @@ export interface ActiveUserSlice {
   actions: number;
 }
 
-/** 任务以「反馈」为单位：post_tasks 每篇最多一行；pending 是「被 @ 但无人接受」。 */
-export interface TaskStats {
+/** 需求项口径：与反馈的 category 不做联动。 */
+export interface RequirementStats {
   total: number;
   open: number;
   done: number;
-  pending: number;
+  /** 未完成且一个人都没指派。 */
+  unassigned: number;
   /** 0..1，前端负责乘 100。 */
   completion_rate: number;
-  /** 已完成任务的平均耗时（天），没有已完成任务时为 null。 */
+  /** 已完成项的平均耗时（天），没有已完成项时为 null。 */
   avg_days: number | null;
 }
 
@@ -296,31 +316,98 @@ export interface StatsSummary {
   /** 与 series 同长度、同样零填充；按人拆开。 */
   active_user_series: ActivePoint[];
   top_users: ActiveUserSlice[];
-  tasks: TaskStats;
-  task_series: TaskDailyPoint[];
-  task_assignees: AssigneeSlice[];
-  status_breakdown: StatusSlice[];
+  requirements: RequirementStats;
+  requirement_series: RequirementDailyPoint[];
+  requirement_assignees: AssigneeSlice[];
+  category_breakdown: CategorySlice[];
   board_breakdown: BoardSlice[];
 }
 
-/** 任务状态：没有 post_tasks 行 = pending，有行且未完成 = active。 */
-export type TaskState = 'pending' | 'active' | 'done';
+/** 需求项状态（路线图三栏）；完成是项级单一事实。 */
+export type RequirementStatus = 'planned' | 'started' | 'completed';
 
-/** 任务面板范围：mine = 与我相关（被提及 / 我接下的），all = 全站任务。 */
-export type TaskScope = 'mine' | 'all';
+/** 优先级三档，公开路线图也展示。 */
+export type RequirementPriority = 'high' | 'medium' | 'low';
 
-/** 管理员任务面板的一行：反馈 + 任务进度（全站视角下我没被提及，`mentioned_at` 为 null）。 */
-export interface AdminTaskItem {
+export interface RequirementAssignee {
+  user_id: number;
+  name: string;
+}
+
+/** 关联反馈的引用；任何接口都不带计数。 */
+export interface RequirementPostRef {
   post_id: string;
   title: string;
   board_slug: string;
-  board_name: string;
+  category: PostCategory | null;
   status: PostStatus;
-  mentioned_at: string | null;
-  task_state: TaskState;
-  assignee_name: string | null;
-  accepted_at: string | null;
+}
+
+export interface RequirementLinkedPost extends RequirementPostRef {
+  created_at: string;
+}
+
+/** 管理员列表 / 详情里的需求项。 */
+export interface RequirementSummary {
+  id: string;
+  title: string;
+  status: RequirementStatus;
+  priority: RequirementPriority;
+  is_public: boolean;
+  assignees: RequirementAssignee[];
+  post_count: number;
+  started_at: string | null;
   completed_at: string | null;
+  completed_by_name: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RequirementDetail extends RequirementSummary {
+  content: import('@/types/content').JSONContent | null;
+  posts: RequirementLinkedPost[];
+}
+
+export interface RequirementCreateInput {
+  title: string;
+  content?: import('@/types/content').JSONContent | null;
+  priority?: RequirementPriority;
+  is_public?: boolean;
+  assignee_ids?: number[];
+  post_ids?: string[];
+}
+
+export interface RequirementUpdateInput {
+  title?: string;
+  content?: import('@/types/content').JSONContent | null;
+  priority?: RequirementPriority;
+  is_public?: boolean;
+}
+
+export interface RequirementAssigneesInput {
+  user_ids: number[];
+}
+
+/** 公开路线图的卡片：没有计数，也没有指派人。 */
+export interface RoadmapItem {
+  id: string;
+  title: string;
+  status: RequirementStatus;
+  priority: RequirementPriority;
+  updated_at: string;
+}
+
+export interface RoadmapResponse {
+  planned: RoadmapItem[];
+  started: RoadmapItem[];
+  completed: RoadmapItem[];
+  completed_next_cursor: string | null;
+}
+
+export interface RoadmapDetail extends RoadmapItem {
+  content: import('@/types/content').JSONContent | null;
+  related_posts: RequirementPostRef[];
+  related_next_cursor: string | null;
 }
 
 export interface AuditLogItem {
@@ -367,7 +454,8 @@ export type UploadPurpose =
   | 'changelog_attachment'
   | 'announcement_image'
   | 'announcement_video'
-  | 'announcement_attachment';
+  | 'announcement_attachment'
+  | 'requirement_image';
 
 export interface UploadTicket {
   object_key: string;

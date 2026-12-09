@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi import status as http_status
@@ -22,9 +22,8 @@ from app.schemas.comment import CommentCreateRequest, CommentItem, CommentList
 from app.schemas.common import Page
 from app.schemas.post import (
     AuthorFacet,
+    PostCategoryUpdate,
     PostDetail,
-    PostStatus,
-    PostStatusUpdate,
     PostSummary,
     PostUpdateRequest,
 )
@@ -36,8 +35,21 @@ router = APIRouter(prefix="/posts", tags=["posts"])
 LimitQuery = Annotated[int, Query(ge=1, le=100, description="每页条数")]
 CursorQuery = Annotated[str | None, Query(description="上一页返回的 next_cursor")]
 StatusQuery = Annotated[
-    list[PostStatus] | None,
-    Query(description="按状态筛选，可重复传参 status=；多个状态为 OR"),
+    list[
+        Literal[
+            "backlog",
+            "planned",
+            "started",
+            "completed",
+            "not_planned",
+            "duplicate",
+            "unclassified",
+        ]
+    ]
+    | None,
+    Query(
+        description="按分类筛选，可重复传参 category=；unclassified = 未分类；多个为 OR"
+    ),
 ]
 AuthorQuery = Annotated[
     str | None,
@@ -67,7 +79,7 @@ async def list_posts(
     identity: IdentityDep,
     limit: LimitQuery = 20,
     cursor: CursorQuery = None,
-    status: StatusQuery = None,
+    category: StatusQuery = None,
     sort: SortQuery = "recent",
     q: SearchQuery = None,
     board: BoardQuery = None,
@@ -78,7 +90,7 @@ async def list_posts(
         identity=identity,
         limit=limit,
         cursor_raw=cursor,
-        status=status,
+        categories=category,
         author=author,
         sort=sort,
         query=q,
@@ -159,79 +171,77 @@ async def update_post(
     return post
 
 
-@router.patch("/{post_id}/status", response_model=PostDetail, summary="变更反馈状态")
-async def change_status(
+@router.patch(
+    "/{post_id}/category", response_model=PostDetail, summary="设置反馈分类（管理员）"
+)
+async def change_category(
     post_id: uuid.UUID,
-    payload: PostStatusUpdate,
+    payload: PostCategoryUpdate,
+    request: Request,
+    admin: AdminUserDep,
+    service: PostServiceDep,
+    audit: AuditServiceDep,
+) -> PostDetail:
+    post = await service.change_category(
+        post_id, payload.category, AuthenticatedUser(user=admin)
+    )
+    await audit.record(
+        action="post.category",
+        actor=admin,
+        target_type="post",
+        target_id=post_id,
+        detail={"title": post.title, "category": post.category},
+        ip=request_ip(request),
+    )
+    return post
+
+
+@router.post(
+    "/{post_id}/close",
+    response_model=PostDetail,
+    summary="作者关闭自己的反馈（单向）",
+)
+async def close_post(
+    post_id: uuid.UUID,
     request: Request,
     identity: IdentityDep,
     service: PostServiceDep,
     audit: AuditServiceDep,
 ) -> PostDetail:
-    post = await service.change_status(post_id, payload.status, identity)
+    post = await service.close(post_id, identity)
     if isinstance(identity, AuthenticatedUser):
         await audit.record(
-            action="post.status",
+            action="post.close",
             actor=identity.user,
             target_type="post",
             target_id=post_id,
-            detail={
-                "title": post.title,
-                "status": post.status,
-                "by_admin": identity.is_admin,
-            },
+            detail={"title": post.title},
             ip=request_ip(request),
         )
     return post
 
 
 @router.post(
-    "/{post_id}/task/accept",
+    "/{post_id}/reopen",
     response_model=PostDetail,
-    summary="被提及者接受任务",
+    summary="撤销作者的关闭（管理员）",
 )
-async def accept_task(
+async def reopen_post(
     post_id: uuid.UUID,
     request: Request,
-    identity: IdentityDep,
+    admin: AdminUserDep,
     service: PostServiceDep,
     audit: AuditServiceDep,
 ) -> PostDetail:
-    post = await service.accept_task(post_id, identity)
-    if isinstance(identity, AuthenticatedUser):
-        await audit.record(
-            action="post.task_accept",
-            actor=identity.user,
-            target_type="post",
-            target_id=post_id,
-            detail={"title": post.title, "status": post.status},
-            ip=request_ip(request),
-        )
-    return post
-
-
-@router.post(
-    "/{post_id}/task/complete",
-    response_model=PostDetail,
-    summary="任务接受者完成任务",
-)
-async def complete_task(
-    post_id: uuid.UUID,
-    request: Request,
-    identity: IdentityDep,
-    service: PostServiceDep,
-    audit: AuditServiceDep,
-) -> PostDetail:
-    post = await service.complete_task(post_id, identity)
-    if isinstance(identity, AuthenticatedUser):
-        await audit.record(
-            action="post.task_complete",
-            actor=identity.user,
-            target_type="post",
-            target_id=post_id,
-            detail={"title": post.title, "status": post.status},
-            ip=request_ip(request),
-        )
+    post = await service.reopen(post_id, AuthenticatedUser(user=admin))
+    await audit.record(
+        action="post.reopen",
+        actor=admin,
+        target_type="post",
+        target_id=post_id,
+        detail={"title": post.title},
+        ip=request_ip(request),
+    )
     return post
 
 

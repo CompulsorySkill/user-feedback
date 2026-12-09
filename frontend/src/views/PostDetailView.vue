@@ -15,11 +15,12 @@ import { ApiError } from '@/api/client';
 import { deletePost, getPost } from '@/api/posts';
 import type { PostDetail } from '@/api/types';
 import AuthorTag from '@/components/AuthorTag.vue';
+import CategoryBadge from '@/components/CategoryBadge.vue';
 import CommentSection from '@/components/CommentSection.vue';
-import PostStatusControl from '@/components/PostStatusControl.vue';
+import PostCategoryControl from '@/components/PostCategoryControl.vue';
 import PostTimeline from '@/components/PostTimeline.vue';
+import RelatedRequirements from '@/components/RelatedRequirements.vue';
 import RichTextRenderer from '@/components/RichTextRenderer.vue';
-import StatusBadge from '@/components/StatusBadge.vue';
 import TagList from '@/components/TagList.vue';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -131,7 +132,7 @@ useReloadOnIdentityChange(() => void load());
           <article class="post-detail">
             <header class="post-detail-head">
               <div class="post-badges">
-                <StatusBadge :status="post.status" />
+                <CategoryBadge :category="post.category" />
                 <span class="post-time" :title="formatDateTime(post.created_at)">
                   {{ formatDate(post.created_at) }}
                 </span>
@@ -149,7 +150,7 @@ useReloadOnIdentityChange(() => void load());
                 </span>
               </div>
               <div class="post-detail-actions">
-                <PostStatusControl :post="post" @updated="onPostUpdated" />
+                <PostCategoryControl :post="post" @updated="onPostUpdated" />
                 <RouterLink
                   v-if="canEdit"
                   :to="`/post/${post.id}/edit`"
@@ -257,8 +258,9 @@ useReloadOnIdentityChange(() => void load());
           />
         </div>
 
-        <aside class="post-detail-side" aria-label="进度时间线">
+        <aside class="post-detail-side flex flex-col gap-4" aria-label="进度与相关需求项">
           <PostTimeline :post="post" @updated="onPostUpdated" />
+          <RelatedRequirements :post="post" @updated="onPostUpdated" />
         </aside>
       </div>
     </template>

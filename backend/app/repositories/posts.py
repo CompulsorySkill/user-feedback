@@ -17,6 +17,21 @@ PostSort = Literal["recent", "top"]
 
 PostRow = tuple[Post, str, str, str | None]
 
+# 分类筛选用 "unclassified" 作旦表示「还没人看过」（category IS NULL）。
+UNCLASSIFIED = "unclassified"
+
+
+def _category_condition(categories: Sequence[str]):
+    """分类筛选：多个值之间 OR，`unclassified` 翻成 `category IS NULL`。"""
+    wanted = list(categories)
+    named = [value for value in wanted if value != UNCLASSIFIED]
+    clauses = []
+    if named:
+        clauses.append(Post.category.in_(named))
+    if UNCLASSIFIED in wanted:
+        clauses.append(Post.category.is_(None))
+    return or_(*clauses)
+
 
 class PostRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -36,7 +51,7 @@ class PostRepository:
         board_slug: str | None = None,
         limit: int,
         sort: PostSort = "recent",
-        statuses: Sequence[str] | None = None,
+        categories: Sequence[str] | None = None,
         author: str | None = None,
         query: str | None = None,
         tag_normalized: Sequence[str] | None = None,
@@ -52,8 +67,8 @@ class PostRepository:
             stmt = stmt.where(Post.board_id == board_id)
         if board_slug is not None:
             stmt = stmt.where(Board.slug == board_slug)
-        if statuses:
-            stmt = stmt.where(Post.status.in_(list(statuses)))
+        if categories:
+            stmt = stmt.where(_category_condition(categories))
         if author:
             stmt = stmt.where(
                 or_(User.display_name == author, Post.anonymous_name == author)
@@ -110,7 +125,7 @@ class PostRepository:
         *,
         limit: int,
         sort: PostSort = "recent",
-        statuses: Sequence[str] | None = None,
+        categories: Sequence[str] | None = None,
         author: str | None = None,
         query: str | None = None,
         tag_normalized: Sequence[str] | None = None,
@@ -123,7 +138,7 @@ class PostRepository:
             role=role,
             limit=limit,
             sort=sort,
-            statuses=statuses,
+            categories=categories,
             author=author,
             query=query,
             tag_normalized=tag_normalized,
@@ -136,7 +151,7 @@ class PostRepository:
         *,
         limit: int,
         sort: PostSort = "recent",
-        statuses: Sequence[str] | None = None,
+        categories: Sequence[str] | None = None,
         author: str | None = None,
         query: str | None = None,
         board_slug: str | None = None,
@@ -151,7 +166,7 @@ class PostRepository:
             role=role,
             limit=limit,
             sort=sort,
-            statuses=statuses,
+            categories=categories,
             author=author,
             query=query,
             tag_normalized=tag_normalized,

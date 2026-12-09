@@ -447,24 +447,32 @@ code {
   background: currentColor;
 }
 
-.status-open {
-  --status-color: #2563eb;
+.category-unclassified {
+  --status-color: #6b7280;
 }
 
-.status-planned {
+.category-backlog {
+  --status-color: #64748b;
+}
+
+.category-planned {
   --status-color: #7c3aed;
 }
 
-.status-in_progress {
+.category-started {
   --status-color: #b45309;
 }
 
-.status-completed {
+.category-completed {
   --status-color: #15803d;
 }
 
-.status-closed {
-  --status-color: #6b7280;
+.category-not_planned {
+  --status-color: #9f1239;
+}
+
+.category-duplicate {
+  --status-color: #52525b;
 }
 
 .load-more {

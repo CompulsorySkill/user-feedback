@@ -15,14 +15,23 @@ from tests.conftest import (
     TEST_SSO_SECRET,
     insert_board,
     insert_comment,
-    insert_mention,
     insert_post,
-    insert_task,
+    insert_requirement,
+    insert_requirement_assignee,
     insert_user,
     insert_vote,
+    link_requirement,
 )
 
-STATUS_ORDER = ("open", "planned", "in_progress", "completed", "closed")
+CATEGORY_ORDER = (
+    None,
+    "backlog",
+    "planned",
+    "started",
+    "completed",
+    "not_planned",
+    "duplicate",
+)
 ADMIN_EMAIL = "admin@example.com"
 USER_EMAIL = "user@example.com"
 
@@ -73,23 +82,23 @@ async def test_default_window_shape(client: AsyncClient, sqlite_conn) -> None:
         "recent": 0,
         "active_users": 0,
         "active_anonymous": 0,
-        "tasks_open": 0,
-        "tasks_done": 0,
+        "requirements_open": 0,
+        "requirements_done": 0,
     }
     # 活跃曲线与趋势同长度、同样零填充（按人拆开，全为空时 counts 也是空字典）。
     assert len(body["active_user_series"]) == len(body["series"]) == 30
     assert all(point["counts"] == {} for point in body["active_user_series"])
-    assert body["task_series"] == [
-        {"date": point["date"], "accepted": 0, "completed": 0}
+    assert body["requirement_series"] == [
+        {"date": point["date"], "created": 0, "completed": 0}
         for point in body["series"]
     ]
-    assert body["task_assignees"] == []
+    assert body["requirement_assignees"] == []
     assert body["top_users"] == []
-    assert body["tasks"] == {
+    assert body["requirements"] == {
         "total": 0,
         "open": 0,
         "done": 0,
-        "pending": 0,
+        "unassigned": 0,
         "completion_rate": 0.0,
         "avg_days": None,
     }
@@ -100,8 +109,10 @@ async def test_default_window_shape(client: AsyncClient, sqlite_conn) -> None:
     assert dates[-1] == datetime.now(UTC).date().isoformat()
     assert all(item["count"] == 0 for item in body["series"])
     # 状态档位恒定，缺的填 0，顺序固定。
-    assert [item["status"] for item in body["status_breakdown"]] == list(STATUS_ORDER)
-    assert all(item["count"] == 0 for item in body["status_breakdown"])
+    assert [item["category"] for item in body["category_breakdown"]] == list(
+        CATEGORY_ORDER
+    )
+    assert all(item["count"] == 0 for item in body["category_breakdown"])
     # 没有看板时列表为空。
     assert body["board_breakdown"] == []
 
@@ -160,13 +171,17 @@ async def test_counts_and_series_follow_days(client: AsyncClient, sqlite_conn) -
     month = (await client.get("/api/v1/admin/stats", params={"days": 30})).json()
     assert len(month["series"]) == 30
     assert sum(item["count"] for item in month["series"]) == 3
-    # 状态分布不随窗口变化（全量口径）。
-    assert {item["status"]: item["count"] for item in month["status_breakdown"]} == {
-        "open": 1,
+    # 分类分布不随窗口变化（全量口径）。
+    assert {
+        item["category"]: item["count"] for item in month["category_breakdown"]
+    } == {
+        None: 1,
+        "backlog": 0,
         "planned": 1,
-        "in_progress": 0,
+        "started": 0,
         "completed": 0,
-        "closed": 1,
+        "not_planned": 1,
+        "duplicate": 0,
     }
 
 
@@ -323,68 +338,61 @@ async def test_active_users_follow_window(client: AsyncClient, sqlite_conn) -> N
     assert quarter["counts"]["active_users"] == 1
 
 
-async def test_task_stats(client: AsyncClient, sqlite_conn) -> None:
+async def test_requirement_stats(client: AsyncClient, sqlite_conn) -> None:
+    """需求项口径：total / open / done / unassigned / 完成率 / 平均耗时。"""
     insert_user(sqlite_conn, email=ADMIN_EMAIL, role="admin")
     await login(client, ADMIN_EMAIL)
     board = insert_board(sqlite_conn, slug="product", name="功能建议")
     now = datetime.now(UTC)
-    assignee = insert_user(sqlite_conn, email="doer@example.com", display_name="Doer")
-    mentioned = insert_user(sqlite_conn, email="ping@example.com", display_name="Ping")
+    doer = insert_user(sqlite_conn, email="doer@example.com", display_name="Doer")
 
-    done_post = insert_post(
+    # 一条已完成（开工→完成 1 天）、一条进行中、一条无人负责。
+    completed = insert_requirement(
         sqlite_conn,
-        board_id=board,
-        title="已完成",
-        created_at=now - timedelta(days=3),
+        title="已上线",
         status="completed",
-    )
-    open_post = insert_post(
-        sqlite_conn,
-        board_id=board,
-        title="进行中",
-        created_at=now - timedelta(days=2),
-        status="in_progress",
-    )
-    pending_post = insert_post(
-        sqlite_conn,
-        board_id=board,
-        title="只有 @ 没有接受",
-        created_at=now - timedelta(days=1),
-    )
-    insert_task(
-        sqlite_conn,
-        post_id=done_post,
-        assignee_id=assignee,
-        assignee_name="Doer",
-        accepted_at=now - timedelta(days=2),
+        created_at=now - timedelta(days=5),
+        started_at=now - timedelta(days=2),
         completed_at=now - timedelta(days=1),
+        completed_by_id=doer,
+        completed_by_name="Doer",
     )
-    insert_task(
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=completed, user_id=doer, name="Doer"
+    )
+    running = insert_requirement(
         sqlite_conn,
-        post_id=open_post,
-        assignee_id=assignee,
-        assignee_name="Doer",
-        accepted_at=now - timedelta(days=1),
+        title="在做",
+        status="started",
+        created_at=now - timedelta(days=4),
+        started_at=now - timedelta(days=1),
     )
-    insert_mention(sqlite_conn, post_id=pending_post, user_id=mentioned)
-    # 同一篇被 @ 两次也只是一条待认领。
-    insert_mention(sqlite_conn, post_id=pending_post, user_id=assignee)
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=running, user_id=doer, name="Doer"
+    )
+    insert_requirement(
+        sqlite_conn, title="还没人管", created_at=now - timedelta(days=2)
+    )
+    # 关联反馈只是为了让 post_count 有数，不影响统计口径。
+    post_id = insert_post(sqlite_conn, board_id=board, title="需求来源", created_at=now)
+    link_requirement(sqlite_conn, post_id=post_id, requirement_id=completed)
+    link_requirement(sqlite_conn, post_id=post_id, requirement_id=running)
 
     body = (await client.get("/api/v1/admin/stats")).json()
 
-    assert body["tasks"] == {
-        "total": 2,
-        "open": 1,
+    assert body["requirements"] == {
+        "total": 3,
+        "open": 2,
         "done": 1,
-        "pending": 1,
-        "completion_rate": 0.5,
+        "unassigned": 1,
+        "completion_rate": 0.3333,
         "avg_days": 1.0,
     }
-    assert body["counts"]["tasks_open"] == 1
-    assert body["counts"]["tasks_done"] == 1
-    # 任务口径不随窗口变化。
+    assert body["counts"]["requirements_open"] == 2
+    assert body["counts"]["requirements_done"] == 1
+    # 需求项口径不随窗口变化。
     week = (await client.get("/api/v1/admin/stats", params={"days": 7})).json()
-    assert week["tasks"] == body["tasks"]
+    assert week["requirements"] == body["requirements"]
 
 
 async def test_feedback_blocks_filter_by_board(
@@ -423,16 +431,20 @@ async def test_feedback_blocks_filter_by_board(
     ).json()
 
     assert filtered["board"] == {"slug": "product", "name": "功能建议"}
-    assert {item["status"]: item["count"] for item in filtered["status_breakdown"]} == {
-        "open": 1,
+    assert {
+        item["category"]: item["count"] for item in filtered["category_breakdown"]
+    } == {
+        None: 1,
+        "backlog": 0,
         "planned": 1,
-        "in_progress": 0,
+        "started": 0,
         "completed": 0,
-        "closed": 0,
+        "not_planned": 0,
+        "duplicate": 0,
     }
-    # 五档依旧齐全、顺序不变。
-    assert [item["status"] for item in filtered["status_breakdown"]] == list(
-        STATUS_ORDER
+    # 七档依旧齐全、顺序不变。
+    assert [item["category"] for item in filtered["category_breakdown"]] == list(
+        CATEGORY_ORDER
     )
 
     unfiltered = (await client.get("/api/v1/admin/stats")).json()
@@ -442,8 +454,13 @@ async def test_feedback_blocks_filter_by_board(
     assert unfiltered["counts"]["posts"] == 3
     assert sum(point["count"] for point in filtered["series"]) == 2
     assert sum(point["count"] for point in unfiltered["series"]) == 3
-    # 活跃用户 / 任务 / 看板分布仍是全站口径。
-    for key in ("active_user_series", "top_users", "tasks", "board_breakdown"):
+    # 活跃用户 / 需求项 / 看板分布仍是全站口径。
+    for key in (
+        "active_user_series",
+        "top_users",
+        "requirements",
+        "board_breakdown",
+    ):
         assert filtered[key] == unfiltered[key]
 
 
@@ -468,8 +485,8 @@ async def test_unknown_board_falls_back_to_unfiltered(
     assert response.status_code == 200
     body = response.json()
     assert body["board"] is None
-    assert {item["status"]: item["count"] for item in body["status_breakdown"]}[
-        "open"
+    assert {item["category"]: item["count"] for item in body["category_breakdown"]}[
+        None
     ] == 1
 
 
@@ -495,8 +512,8 @@ async def test_board_filter_combines_with_window(
     assert body["board"]["slug"] == "product"
     assert len(body["series"]) == 7
     # 状态分布是全量口径，不受 days 影响。
-    assert {item["status"]: item["count"] for item in body["status_breakdown"]}[
-        "open"
+    assert {item["category"]: item["count"] for item in body["category_breakdown"]}[
+        None
     ] == 1
 
 
@@ -541,8 +558,8 @@ async def test_board_view_cards_and_trend_match(
         "recent": 1,
         "active_users": 0,
         "active_anonymous": 0,
-        "tasks_open": 0,
-        "tasks_done": 0,
+        "requirements_open": 0,
+        "requirements_done": 0,
     }
     assert sum(point["count"] for point in view["series"]) == 1
     # 看板分布仍是全站：两个看板都在，数量是全站口径。
@@ -635,56 +652,56 @@ async def test_active_users_split_into_top_others_and_anonymous(
     assert all(f"u{old}" not in point["counts"] for point in week["active_user_series"])
 
 
-async def test_task_series_and_assignees(client: AsyncClient, sqlite_conn) -> None:
+async def test_requirement_series_and_assignees(
+    client: AsyncClient, sqlite_conn
+) -> None:
     insert_user(sqlite_conn, email=ADMIN_EMAIL, role="admin")
     await login(client, ADMIN_EMAIL)
-    board = insert_board(sqlite_conn, slug="product", name="功能建议")
+    insert_board(sqlite_conn, slug="product", name="功能建议")
     now = datetime.now(UTC)
     now_naive = now.replace(tzinfo=None)
     doer = insert_user(sqlite_conn, email="doer@example.com", display_name="Doer")
     other = insert_user(sqlite_conn, email="other@example.com", display_name="Other")
 
-    first = insert_post(
+    first = insert_requirement(
         sqlite_conn,
-        board_id=board,
-        title="任务一",
+        title="需求一",
+        status="completed",
         created_at=now_naive - timedelta(days=3),
+        started_at=now_naive - timedelta(days=2),
+        completed_at=now_naive - timedelta(days=1),
+        completed_by_id=doer,
+        completed_by_name="Doer",
     )
-    second = insert_post(
+    second = insert_requirement(
         sqlite_conn,
-        board_id=board,
-        title="任务二",
+        title="需求二",
         created_at=now_naive - timedelta(days=2),
     )
-    insert_task(
-        sqlite_conn,
-        post_id=first,
-        assignee_id=doer,
-        assignee_name="Doer",
-        accepted_at=now_naive - timedelta(days=2),
-        completed_at=now_naive - timedelta(days=1),
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=first, user_id=doer, name="Doer"
     )
-    insert_task(
-        sqlite_conn,
-        post_id=second,
-        assignee_id=other,
-        assignee_name="Other",
-        accepted_at=now_naive - timedelta(days=1),
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=second, user_id=other, name="Other"
+    )
+    # 同一人挂在两条需求项上只算一行。
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=second, user_id=doer, name="Doer"
     )
 
     body = (await client.get("/api/v1/admin/stats", params={"days": 7})).json()
 
-    accepted = sum(point["accepted"] for point in body["task_series"])
-    completed = sum(point["completed"] for point in body["task_series"])
-    assert (accepted, completed) == (2, 1)
-    assert len(body["task_series"]) == 7
-    assert body["task_assignees"] == [
-        {"name": "Doer", "open": 0, "done": 1},
+    created = sum(point["created"] for point in body["requirement_series"])
+    completed = sum(point["completed"] for point in body["requirement_series"])
+    assert (created, completed) == (2, 1)
+    assert len(body["requirement_series"]) == 7
+    assert body["requirement_assignees"] == [
+        {"name": "Doer", "open": 1, "done": 1},
         {"name": "Other", "open": 1, "done": 0},
     ]
-    # 任务不随看板筛选。
+    # 需求项不随看板筛选。
     view = (
         await client.get("/api/v1/admin/stats", params={"days": 7, "board": "product"})
     ).json()
-    assert view["task_series"] == body["task_series"]
-    assert view["task_assignees"] == body["task_assignees"]
+    assert view["requirement_series"] == body["requirement_series"]
+    assert view["requirement_assignees"] == body["requirement_assignees"]

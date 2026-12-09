@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { PostDetail, PostStatus } from './types';
+import type { PostCategory, PostDetail } from './types';
 
 export interface PostUpdateInput {
   title?: string;
@@ -10,16 +10,19 @@ export interface PostUpdateInput {
   contact?: string;
 }
 
-export function updatePostStatus(id: string, status: PostStatus): Promise<PostDetail> {
-  return api.patch<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/status`, { status });
+/** 管理员设置处置分类；`null` = 未分类。`status` 由服务端派生，不接受写入。 */
+export function updatePostCategory(id: string, category: PostCategory | null): Promise<PostDetail> {
+  return api.patch<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/category`, { category });
 }
 
-export function acceptPostTask(id: string): Promise<PostDetail> {
-  return api.post<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/task/accept`, {});
+/** 作者的「不再需要了」：单向关闭，作者自己不能重开。 */
+export function closePost(id: string): Promise<PostDetail> {
+  return api.post<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/close`, {});
 }
 
-export function completePostTask(id: string): Promise<PostDetail> {
-  return api.post<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/task/complete`, {});
+/** 管理员撤销作者的关闭；分类是终态时 status 仍为 closed。 */
+export function reopenPost(id: string): Promise<PostDetail> {
+  return api.post<PostDetail>(`/v1/posts/${encodeURIComponent(id)}/reopen`, {});
 }
 
 export function updatePost(id: string, input: PostUpdateInput): Promise<PostDetail> {

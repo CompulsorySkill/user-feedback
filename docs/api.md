@@ -31,11 +31,15 @@
 | 浏览看板 / 反馈 / 已发布日志 | 看板 `permissions.view` | 看板 `permissions.view` | 看板 `permissions.view` | ✅ | ✅ |
 | 浏览草稿日志 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 发帖 / 投票 / 评论（可参与） | 看板 `permissions.act` | 看板 `permissions.act` | 看板 `permissions.act` | ✅ | ✅ |
-| 编辑自己的反馈 / 标签 | ❌ | 非 closed 时 ✅（凭匿名 cookie 证明归属，不能迁看板） | 非 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
-| 变更状态 | ❌ | ❌ | 仅单向关闭自己的反馈 | 任意流转（含重开） | 任意流转（含重开） |
-| 接受 / 完成任务 | ❌ | ❌ | 正文或评论中被 @ 的登录用户 | 同左（须被提及） | 同左（须被提及） |
+| 编辑自己的反馈 / 标签 | ❌ | 未 closed 时 ✅（凭匿名 cookie 证明归属，不能迁看板） | 未 closed 时 ✅ | ✅（含 closed） | ✅（含 closed） |
+| 设置反馈分类（`PATCH /posts/{id}/category`） | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 关闭自己的反馈（`POST /posts/{id}/close`） | ❌ | ❌ | ✅（单向） | ✅ | ✅ |
+| 重新打开被作者关闭的反馈 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 建 / 改 / 删需求项，指派、关联反馈 | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 认领 / 退出需求项（只能动自己） | ❌ | ❌ | ❌ | ✅ | ✅ |
+| 浏览公开路线图 | ✅（只含 `is_public` 的项） | ✅ | ✅ | ✅ | ✅ |
 | 查看用户目录 | ❌ | ❌ | ❌ | ✅ | ✅ |
-| 查看任务面板 | ❌ | ❌ | ❌ | ✅（默认只看与自己相关且未关闭） | ✅ |
+| 查看数据统计（全站计数与分布） | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 查看数据统计（全站计数与分布） | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 维护内置标签 | ❌ | ❌ | ❌ | ✅ | ✅ |
 | 查看审计日志 / 清理上传对象 | ❌ | ❌ | ❌ | ✅ | ✅ |
@@ -74,25 +78,32 @@
 参与被拒时的错误码：`ANONYMOUS_ACTION_DISABLED` / `USER_ACTION_DISABLED`，
 文案「该看板当前不允许你的身份参与」。这些阈值不影响编辑已有内容（编辑权见 §3 编辑反馈）。
 
-## 3. Post 状态机
+## 3. 反馈的 status 与分类
 
-状态：`open / planned / in_progress / completed / closed`。
+反馈有两个字段，但只有一个是**人工填写**的：
 
-| 当前状态 | 管理员可转为 | 作者可转为 |
-|---|---|---|
-| open | 任意 | closed |
-| planned | 任意 | closed |
-| in_progress | 任意 | closed |
-| completed | 任意 | closed |
-| closed | 任意（含重开 open） | ❌ |
+- `category`（人工，管理员）：`backlog / planned / started / completed / not_planned / duplicate`，
+  也可为 `null`（未分类）。
+- `status`（派生）：`open / closed`。规则只有一条：
+  `category` 属于 `completed / not_planned / duplicate`，或作者主动关闭（`closed_at` 非空）
+  ⇒ `closed`，否则 `open`。**没有任何接口单独写 status**。
 
-- 匿名 Post 没有作者账号，只有管理员能改状态（匿名 cookie 不授权状态流转）；
-  但**编辑内容**可以，凭据与「登录时合并匿名身份」是同一枚 cookie，见 § 编辑反馈。
+```
+category:  null      backlog   planned   started   completed   not_planned   duplicate
+status:    open      open      open      open      closed      closed        closed
+closed_at: (作者关闭时非空，与 category 无关，但同样会让 status 变 closed)
+```
+
+- 设置分类：`PATCH /v1/posts/{id}/category`，`{category: <值>|null}`，仅管理员。
+- 作者关闭：`POST /v1/posts/{id}/close`，仅登录作者本人，单向（再关返回 `409 POST_ALREADY_CLOSED`）；
+  写 `closed_at` / `closed_by_id` 与时间线 `closed_by_author`。匿名作者不具备这个权利。
+- 管理员重开：`POST /v1/posts/{id}/reopen`，只清 `closed_at`；
+  分类是终态时 `status` 仍是 `closed`，需要同时改分类。
 - `closed` 冻结：不可编辑、不可新投票、不可新评论；已有数据保留，管理员重开后恢复。
-- 每次状态变化都会写入 `post_timeline_events`，记录 `from_status` / `to_status`、actor 与时间快照；
-  同时保留原有审计日志 `post.status`。
+- 每次分类变化写入 `post_timeline_events`（`category_changed`，两列承载分类值），
+  同时记审计日志 `post.category`；作者关闭 / 重开分别是 `post.close` / `post.reopen`。
 
-### 时间线与任务
+### 时间线与相关需求项
 
 `GET /v1/posts/{id}` 的 `PostDetail` 额外返回：
 
@@ -103,14 +114,26 @@
       "id": 1,
       "event_type": "created",
       "from_status": null,
-      "to_status": "open",
+      "to_status": null,
       "actor_name": "Alice",
       "created_at": "2026-05-01T12:00:00+00:00"
     }
   ],
-  "task": null,
-  "can_accept_task": false,
-  "can_complete_task": false,
+  "category": "planned",
+  "status": "open",
+  "closed_at": null,
+  "requirements": [
+    {
+      "id": "0f1d2c3b-...",
+      "title": "支持导出 CSV",
+      "status": "started",
+      "priority": "high",
+      "is_public": true
+    }
+  ],
+  "can_manage_category": false,
+  "can_manage_requirements": false,
+  "can_reopen": false,
   "previous": [
     { "id": "...", "title": "更早的一条", "created_at": "2026-04-28T12:00:00+00:00" }
   ],
@@ -122,20 +145,17 @@
 - `previous` / `next`：同看板下比当前反馈更早 / 更晚的各 5 条（`(created_at, id)` 排序，均按时间正序返回），
   供详情页左侧相邻反馈列表使用；不区分状态，不含当前这条。
 
-- `event_type`：`created` / `status_changed` / `task_accepted` / `task_completed` / `edited`。
+- `event_type`：`created` / `category_changed` / `closed_by_author` / `reopened` / `edited`。
+  `from_status` / `to_status` 两列承载**分类值**（列名沿用历史命名，`null` = 未分类）。
 - 发帖时自动记录 `created`；迁移会为历史反馈回填一条 `created`。
-- `can_accept_task` / `can_complete_task` 由服务端按当前登录身份计算，前端只用于按钮显隐。
-- `can_edit` / `can_close` 同理：`can_edit` 镜像 `PATCH /v1/posts/{id}` 的放行结果
-  （管理员 / 登录作者 / 匿名 cookie 持有者，且未被 `closed` 冻结），`can_close` 仅对
-  「未关闭的登录作者」为真。前端不再自己拼作者与状态判断。
+- `can_manage_category` / `can_manage_requirements` / `can_reopen` 由服务端按身份算好，前端只用做入口显隐。
+- `can_edit` 镜像 `PATCH /v1/posts/{id}` 的放行结果（管理员 / 登录作者 / 匿名 cookie 持有者，
+  且未被 `closed` 冻结）；`can_close` 仅对「未关闭的登录作者」为真。
 - `contact`（联系方式）**只对作者本人（含匿名 cookie 持有者）与管理员返回**，其他任何查看者
   恒为 `null`；列表 / 筛选 / 导出接口从不包含该字段。前端以「字段有值」作为渲染依据。
-- 被提及指 **反馈正文或评论**里的 mention `id` 等于当前用户 id；命中任一位置即可获得任务权限。
-  任务权限只认可管理员 mention（与编辑器候选一致），伪造普通用户 id 不会授权。
-- 接受任务：仅被提及的登录用户，且当前无任务、状态不是 `completed / closed`；成功后状态变为 `in_progress`，
-  写入 `post_tasks`（接受人、接受时间）并追加 `task_accepted` 事件。
-- 完成任务：仅任务接受者可调用，状态变为 `completed`，写入 `completed_at` 并追加 `task_completed` 事件。
-- 管理员把状态直接改为 `completed` 时，若已有未完成任务，会同步写入 `completed_at`。
+- `requirements`：关联需求项摘要。**非管理员只拿到 `is_public=true` 的项**；
+  列表接口（`/v1/posts`）不返回这个字段（避免 N+1）。
+- @ 提及**不再**授予任何任务权限（`post_mentions` 仅为将来的站内信保留写入，当前无读路径）。
 
 ### 编辑反馈
 
@@ -176,11 +196,12 @@
 反馈列表（`/posts` 与 `/boards/{slug}/posts`）的筛选参数可组合，全部为可选：
 
 ```http
-GET /api/v1/posts?status=open&status=planned&tag=Bug&author=Alice&sort=top&q=崩溃
+GET /api/v1/posts?category=planned&category=duplicate&tag=Bug&author=Alice&sort=top&q=崩溃
 ```
 
-- `status=` 可重复，多个状态之间是 **OR**；取值仅限 `open|planned|in_progress|completed|closed`，
-  非法取值返回 `422`。
+- `category=` 可重复，多个值之间是 **OR**；取值 `backlog|planned|started|completed|not_planned|duplicate`
+  ＋ 哨兵值 `unclassified`（对应 `category IS NULL`），非法取值返回 `422`。
+  `status` 参数已下线：它是分类的派生值，筛选请直接用 `category`。
 - `tag=` 可重复，标签名按 `casefold` 匹配，最多 5 个，超过返回 `400 TAG_LIMIT`；多个标签之间是 **OR**。
 - `author=` 精确匹配**登录作者的显示名**或**匿名昵称**（两者同一命名空间，匿名帖不带 `author_id`）。
 - 不存在的标签 / 作者返回空列表，不报错。
@@ -264,10 +285,11 @@ keyset 分页。响应：
 
 - purpose：`post_image` / `post_video` / `comment_image` / `comment_video` / `changelog_image` /
   `changelog_video` / `changelog_attachment` / `announcement_image` / `announcement_video` /
-  `announcement_attachment`
+  `announcement_attachment` / `requirement_image`
 - 图片：PNG / JPEG / WebP / GIF；视频：仅 `video/mp4`；单文件 ≤ `UPLOAD_MAX_BYTES`（默认 100MB）
-- `changelog_attachment` / `announcement_attachment` 仅管理员可用，**不限制 content-type**；对象以 `application/octet-stream` 存储，
-  下载走受控接口并强制 `Content-Disposition: attachment`
+- `changelog_attachment` / `announcement_attachment` 与 `requirement_image` 仅管理员可用；
+  附件**不限制 content-type**，对象以 `application/octet-stream` 存储，下载走受控接口并强制
+  `Content-Disposition: attachment`；`requirement_image` 与其它图片一样限制图片类型
 - 返回 `object_key`、`upload_url`、`method: "PUT"`、`headers`
 - `upload_url` 是站点相对路径（`/<BASE_PATH>/<S3_BUCKET>/...`，根部署即 `/storage/...`），浏览器按当前访问的 origin 补全协议与端口；
   签名 Host 取自本次请求的 `Host`，因此 `http` / `https`（含前置反代）都能直传
@@ -329,7 +351,7 @@ keyset 分页。响应：
 `POST /api/v1/admin/uploads/cleanup?dry_run=false&grace_hours=24`（管理员）
 
 - 扫描 `uploads` 表中创建超过 `grace_hours`（默认 24，最大 720）的记录；
-- 只保留在反馈 / 评论 / 更新日志 / 公告富文本或 `changelog_attachments` / `announcement_attachments` 中出现的 object key；
+- 只保留在反馈 / 评论 / 更新日志 / 公告 / 需求项富文本，或 `changelog_attachments` / `announcement_attachments` 中出现的 object key；
 - 未引用对象从 RustFS 删除，并删除对应 `Upload` 行；单次最多删除 200 条，
   但会继续向后扫描（已引用记录不会阻塞后续孤儿对象）；
 - `dry_run=true` 只返回可清理数量，不删除任何对象；
@@ -381,45 +403,78 @@ keyset 分页。响应：
 - 与过去不同，角色**不会**在下次登录时被覆盖；要让一个管理员彻底失权，需先降级再从 `ADMIN_EMAILS` 移除。
 - 每次调用写一条 `user.role_change` 审计（`detail` 含 `email` / `from` / `to` / `noop`）。
 
-## 10. 任务面板
+## 10. 需求项与公开路线图
 
-`GET /api/v1/admin/tasks?limit=30&before=&scope=mine&task_state=&board=&include_closed=`（管理员）
+需求项是工作的最小单位：可以聚合多条反馈，也可以没有任何反馈独立存在。
+`status` 与反馈的 `category` 是两个独立事实，**不做联动**（见 `docs/adr/0004-requirement-items.md`）。
+
+### 10.1 管理员接口
+
+`GET /api/v1/admin/requirements?limit=30&before=&status=&priority=&assignee=&is_public=&post=&q=`
 
 ```json
 {
   "items": [
     {
-      "post_id": "8f14e45f-ceea-467f-a8b1-2c4d1f0e9a11",
-      "title": "导出功能坏了",
-      "board_slug": "product",
-      "board_name": "功能建议",
-      "status": "open",
-      "mentioned_at": "2026-04-01T12:00:00+00:00",
-      "task_state": "pending",
-      "assignee_name": null,
-      "accepted_at": null,
-      "completed_at": null
+      "id": "0f1d2c3b-...",
+      "title": "支持导出 CSV",
+      "status": "started",
+      "priority": "high",
+      "is_public": true,
+      "assignees": [{ "user_id": 3, "name": "林小满" }],
+      "post_count": 2,
+      "started_at": "2026-04-01T12:00:00+00:00",
+      "completed_at": null,
+      "completed_by_name": null,
+      "created_at": "2026-03-28T12:00:00+00:00",
+      "updated_at": "2026-04-01T12:00:00+00:00"
     }
   ],
   "next_cursor": null
 }
 ```
 
-- **默认只看与自己相关且未关闭的反馈**：与自己相关 = 正文或评论里 `mention` 节点的 `id`
-  等于当前管理员（`post_mentions`），或该反馈的任务由当前管理员接受。
-- `scope=mine`（默认）/ `scope=all`：`all` 列出全站任务（有人被 @ 或已被接受的反馈）；
-  没人被 @ 的反馈没有任务可言，任何范围都不返回。
-- `include_closed`：默认 `false`，即排除 `status=closed` 的反馈；传 `true` 时不限反馈状态。
-- `task_state`：`pending`（没有 `post_tasks` 行）/ `active`（已接受未完成）/ `done`（已完成）；
-  同名查询参数用于筛选。
-- `mentioned_at` 是该管理员第一次被这篇反馈 @ 的时间；重复 @ 不叠加。全站视角下
-  自己没被 @ 的行为 `null`（例如只看得到别人被 @ 的反馈）。
-- `board` 按看板 slug 筛选；排序固定为反馈 `created_at` 倒序，`before` 传上一页
-  `next_cursor`（无效游标 `400 INVALID_CURSOR`）。筛选条件变化必须丢弃旧游标。
-- 提及来自投影表 `post_mentions`：发帖、编辑正文、新增评论、删除评论时同步；
-  编辑掉 @ 或删掉含 @ 的评论后，该反馈会从「与我相关」里消失（已接下的任务与时间线
-  不受影响，任务接受者仍看得到）。
-- 本接口只读：接受 / 完成任务仍在 `POST /v1/posts/{id}/task/accept|complete`。
+- `status` / `priority` 可重复传参，多个值之间为 OR。
+- `assignee`：`me`（指派给我）/ `unassigned`（无人负责）/ 具体管理员 id。
+- `post`：只看关联了该反馈的需求项；`q` 按标题模糊搜索。
+- 排序固定 `created_at` 倒序；`before` 传上一页 `next_cursor`（无效游标 `400 INVALID_CURSOR`）。
+
+写接口：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/v1/admin/requirements` | `title` / `content?` / `priority?` / `is_public?` / `assignee_ids?` / `post_ids?`；「从反馈提取」= 预填标题后传 `post_ids` |
+| PATCH | `/v1/admin/requirements/{id}` | 改 `title` / `content` / `priority` / `is_public` |
+| POST | `/v1/admin/requirements/{id}/status` | `{status}`，见下方状态机 |
+| PUT | `/v1/admin/requirements/{id}/assignees` | 全量替换 `{user_ids}`；只接受管理员账号，否则 `422 ASSIGNEE_NOT_FOUND` |
+| POST / DELETE | `/v1/admin/requirements/{id}/claim` | 认领 / 退出，**只能动自己**；已完成项认领 → `409 REQUIREMENT_COMPLETED` |
+| PUT | `/v1/admin/requirements/{id}/posts` | 全量替换 `{post_ids}`；`post` 不存在 → `404 POST_NOT_FOUND` |
+| DELETE | `/v1/admin/requirements/{id}` | 级联删关联与指派，不改反馈的 `category` |
+
+**状态机**：`planned → started → completed`，允许任意回退到 `planned` / `started`；
+禁止 `planned` 直接跳 `completed`（`409 REQUIREMENT_STATUS_INVALID`）。
+进 `started` 只在 `started_at IS NULL` 时写一次（回退不清空），进 `completed` 写
+`completed_at` / `completed_by_id` / `completed_by_name`，离开 `completed` 时三者清空。
+没有 `cancelled`：不做的需求项直接删除（审计兼底）。
+
+**指派与认领**：`PUT .../assignees` 全量替换（任何一个管理员都可以增删，否则误指派只能删项）；
+`claim` 端点只能加 / 删自己，时间线与审计能区分「被指派」与「认领」。
+
+### 10.2 公开路线图
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/v1/roadmap` | `{planned, started, completed, completed_next_cursor}`；只含 `is_public=true` 的项 |
+| GET | `/v1/roadmap/{id}` | 项详情 + `related_posts`；非公开 / 不存在都返回 `404 REQUIREMENT_NOT_FOUND` |
+
+- `planned` / `started` 每栏按 `priority`（高→低）再按 `created_at` 倒序，每栏最多 100 条、不分页；
+  `completed` 按 `completed_at` 倒序 keyset 分页（默认 20、最多 100，游标参数 `completed_cursor`）。
+- 详情页的 `related_posts` 按当前身份**过滤不可查看的看板**（与 `/v1/posts/{id}` 同一套 404 语义），
+  每页 20 条（游标参数 `related_cursor`）。
+- 公开响应**不包含任何计数**（不返回 `post_count` / `vote_count` / `comment_count`），
+  也不返回指派人；优先级（高 / 中 / 低）对外可见。
+- 撤销 `is_public` 或删除后，对外一律 404（沿用「看不见就是不存在」）。
+- 富文本正文里的图片走 `/storage/<key>`（能力 URL，无鉴权），与反馈图片的现状一致。
 
 ## 11. 审计日志
 
@@ -445,7 +500,8 @@ keyset 分页。响应：
 
 - 仅追加，不随目标对象删除；actor 被删除后保留邮箱快照。
 - 记录动作：`board.create/update/delete`、`tag.create/delete`、`post.update`（管理员）、
-  `post.status`、`post.task_accept`、`post.task_complete`、`post.delete`、`comment.delete`、
+  `post.category`、`post.close`、`post.reopen`、`post.delete`、`comment.delete`、
+  `requirement.create/update/delete/status/assignees/claim/unclaim/posts`、
   `changelog.create/update/delete/publish/unpublish`、`upload.cleanup`、`user.role_change`、
   `announcement.create/update/delete/publish/unpublish/pin/unpin`。
 - `action` 精确筛选；`before_id` 为上一页最后一条的 `id`；按 `id` 倒序。
@@ -476,14 +532,14 @@ keyset 分页。响应：
 
 | 字段 | 内容 |
 |---|---|
-| `counts` | `posts` 总数 / `unclosed`（`status != closed`）/ `closed` / `recent`（滚动 7×24h，与首页同口径）/ `active_users`（窗口内活跃登录用户数）/ `active_anonymous`（窗口内活跃匿名设备数）/ `tasks_open` / `tasks_done`；**前四项随 `board` 走**，其余与 `board` 无关 |
+| `counts` | `posts` 总数 / `unclosed`（`status != closed`）/ `closed` / `recent`（滚动 7×24h，与首页同口径）/ `active_users`（窗口内活跃登录用户数）/ `active_anonymous`（窗口内活跃匿名设备数）/ `requirements_open` / `requirements_done`；**前四项随 `board` 走**，其余与 `board` 无关 |
 | `series` | `[{date, count}]`，**按自然日（UTC）分桶，长度恒等于 `days`**，缺失的日期由服务端零填充；随 `board` 走 |
 | `active_user_series` | `[{date, counts}]`：每日活跃人数**按人拆开**，`counts` 的键为 `u<user_id>` / `anonymous` / `other`；与 `series` 同长度、同样零填充 |
 | `top_users` | `[{user_id, name, actions}]`，窗口内动作数最多的 **Top 5** 登录用户，`actions` = 发帖 + 评论 + 投票；同数按 `user_id` 升序 |
-| `tasks` | `{total, open, done, pending, completion_rate, avg_days}`，见下方任务口径 |
-| `task_series` | `[{date, accepted, completed}]`，按 `accepted_at` / `completed_at` 分天，长度 = `days`、零填充 |
-| `task_assignees` | `[{name, open, done}]`，按任务总数降序的 **Top 5** 负责人（名字用快照，成员被删也还在） |
-| `status_breakdown` | 五个状态**恒定全返回**（缺的填 0），顺序固定 `open / planned / in_progress / completed / closed`；传 `board=` 时**只统计该看板** |
+| `requirements` | `{total, open, done, unassigned, completion_rate, avg_days}`，见下方需求项口径 |
+| `requirement_series` | `[{date, created, completed}]`，按 `created_at` / `completed_at` 分天，长度 = `days`、零填充 |
+| `requirement_assignees` | `[{name, open, done}]`，按名下属需求项数降序的 **Top 5** 负责人（名字用快照，成员被删也还在；多人指派下按人去重聚合） |
+| `category_breakdown` | 七个分类**恒定全返回**（含未分类，缺的填 0），顺序固定 `null / backlog / planned / started / completed / not_planned / duplicate`；传 `board=` 时**只统计该看板** |
 | `board_breakdown` | `[{slug, name, count}]`，**含 0 反馈的看板**，按 `count` 倒序、`name` 升序；不带描述与权限阈值；**不受 `board` 影响**（否则筛完只剩一根柱子，也正好是下拉的数据源） |
 | `board` | 实际生效的看板筛选 `{slug, name}`；未传或 `slug` 不存在时为 `null` |
 
@@ -493,13 +549,13 @@ keyset 分页。响应：
   从第一天 00:00 起算。`counts.recent` 仍是滚动 7×24h，两个口径并存，别合并。
 - **不做看板可见性过滤**：管理员恒可，隐藏看板下的反馈同样计入四块数据。统计页的意义就是全量；
   若在这里接 `board_view_condition`，总数会随阈值变动而变，管理员反而看不全。
-- 状态分布、看板分布与 `tasks` 是**全量口径**，不随 `days` 变化（趋势、活跃用户与 `counts.recent` 才随窗口走）。
-  其中状态分布**随 `board` 变**、看板分布与任务不随 —— 窗口与看板是两个正交的筛选维度。
-- **`board` 筛选的是「反馈口径」整组**：`counts` 的前四项、`series`、`status_breakdown` 都只看所选看板。
+- 分类分布、看板分布与 `requirements` 是**全量口径**，不随 `days` 变化（趋势、活跃用户与 `counts.recent` 才随窗口走）。
+  其中分类分布**随 `board` 变**、看板分布与需求项不随 —— 窗口与看板是两个正交的筛选维度。
+- **`board` 筛选的是「反馈口径」整组**：`counts` 的前四项、`series`、`category_breakdown` 都只看所选看板。
   理由很实际——指标卡的「近 7 天新增」与趋势的「共 N 条」本质是同一个数，只筛一个会出现
   「卡片 11、曲线 3」这种自相矛盾的画面。
-- **`active_user_series` / `top_users` / `tasks` / `board_breakdown` 仍是全站口径**：活跃用户是跨板块
-  去重（看不出「这个看板有多少活跃人」），任务按反馈但归属人不属于看板，看板分布本身就是各看板对比
+- **`active_user_series` / `top_users` / `requirements` / `board_breakdown` 仍是全站口径**：活跃用户是跨板块
+  去重（看不出「这个看板有多少活跃人」），需求项不属任何看板，看板分布本身就是各看板对比
   （而且它是下拉的数据源）。这一组在页面上标「全站」。
 - 未知 `board` **不报错**：按未筛处理并在响应里回显 `board: null`，前端据此把该参数从 URL 上摘掉
   （收藏链接里的看板被删后不该把整页打成错误态）。
@@ -508,10 +564,12 @@ keyset 分页。响应：
   计入 `counts.active_anonymous`，不混进 `active_users`。
   `active_user_series` 里 Top 5 用户各自一根柱，Top 5 之外的登录用户合并为 `other`，
   匿名是独立的一项——图与图例能对上。
-- **任务以「反馈」为单位**（`post_tasks` 每篇最多一行）：`total` = 已接受的任务数，`open` = 未完成，
-  `done` = 已完成，`pending` = **被 @ 过但还没有人接受的反馈数**（`post_mentions` 去重 post，
-  排除已有 task 的），`completion_rate` = `done / total`（0..1，`total=0` 时为 0），
-  `avg_days` = 已完成任务的平均耗时（天，一位小数，无已完成任务时为 `null`）。
+- **需求项以「需求项」为单位**：`total` = 需求项总数，`open` = `status != completed`，
+  `done` = `completed_at` 非空，`unassigned` = **未完成且一个人都没指派**，
+  `completion_rate` = `done / total`（0..1，`total=0` 时为 0），
+  `avg_days` = 已完成项的 `completed_at - coalesce(started_at, created_at)` 平均值
+  （天，一位小数，无已完成项时为 `null`）。
+  与反馈的 `category` **不做联动**：管理员在两边各自维护（见 `docs/adr/0004`）。
 
 ## 12. 端点一览
 
@@ -530,25 +588,28 @@ keyset 分页。响应：
 | GET | `/v1/admin/stats` | 管理员；数据统计（`days` 只收 7 / 30 / 90，默认 30） |
 | GET | `/v1/admin/users` | 管理员；用户目录（`q=` / `role=` 支持三值 / `before_id=`） |
 | PATCH | `/v1/admin/users/{id}/role` | 系统管理员；`{role:"user"|"admin"}`，目标为系统管理员时 409 |
-| GET | `/v1/admin/tasks` | 管理员；反馈与任务状态（`scope=` / `task_state=` / `board=` / `include_closed=` / `before=`） |
+| GET | `/v1/admin/requirements` | 管理员；需求项列表（`status=` / `priority=` / `assignee=` / `is_public=` / `post=` / `q=` / `before=`） |
+| POST / PATCH / DELETE | `/v1/admin/requirements[/{id}]` | 管理员；建 / 改 / 删需求项（请求体见 §10.1） |
+| POST / PUT / DELETE | `/v1/admin/requirements/{id}/status|assignees|claim|posts` | 管理员；状态机 / 全量替换指派 / 认领退出 / 全量替换关联反馈 |
+| GET | `/v1/roadmap`、`/v1/roadmap/{id}` | 公开；只含 `is_public` 的项，详情页关联反馈按身份过滤 |
 | POST | `/v1/admin/uploads/cleanup` | 管理员；清理未引用上传对象 |
 | POST | `/v1/admin/tags` | 管理员；新增内置标签 |
 | DELETE | `/v1/admin/tags/{id}` | 管理员；删除标签并解除帖子关联 |
-| GET | `/v1/posts` | 公开；全部可查看看板聚合，支持 `board=`、`status=`（可重复）、`author=`、`sort=`、`q=`、`tag=`（可重复） |
+| GET | `/v1/posts` | 公开；全部可查看看板聚合，支持 `board=`、`category=`（可重复，`unclassified` = 未分类）、`author=`、`sort=`、`q=`、`tag=`（可重复） |
 | GET | `/v1/posts/authors` | 公开；作者候选（只统计可见看板）（显示名 + 匿名昵称 + `post_count`），支持 `board=` |
 | GET | `/v1/admin/boards` | 管理员；与公开接口返回同一集合 |
 | POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；`permissions` 只合并传入的两个键，`act` 比 `view` 宽松时 422；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
-| GET | `/v1/posts/{id}` | 公开（返回 `can_edit` / `can_close` / `can_act`、时间线、任务与当前用户可执行动作；不可查看的看板返回 404） |
+| GET | `/v1/posts/{id}` | 公开（返回 `category` / `status` / 时间线 / 相关需求项与能力位；不可查看的看板返回 404） |
 | PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `contact` / `board_slug`（匿名作者不能迁看板） |
 | DELETE | `/v1/posts/{id}` | 管理员；级联删除评论、投票与标签关联 |
-| PATCH | `/v1/posts/{id}/status` | 作者（仅关闭）/ 管理员 |
-| POST | `/v1/posts/{id}/task/accept` | 正文中被提及的登录用户；置为进行中并记录任务 |
-| POST | `/v1/posts/{id}/task/complete` | 任务接受者；置为已完成 |
+| PATCH | `/v1/posts/{id}/category` | 管理员；`{category: <值>|null}`，`status` 由它派生 |
+| POST | `/v1/posts/{id}/close` | 登录作者；单向关闭（重复关闭 409 `POST_ALREADY_CLOSED`） |
+| POST | `/v1/posts/{id}/reopen` | 管理员；清除作者关闭（终态分类需另改分类） |
 | POST / DELETE | `/v1/posts/{id}/vote` | 看板 `permissions.act` |
 | GET | `/v1/posts/{id}/comments` | 公开；不可查看的看板返回 404 |
 | POST | `/v1/posts/{id}/comments` | 匿名 / 登录；正文为 Tiptap JSON |
 | DELETE | `/v1/posts/{id}/comments/{comment_id}` | 管理员；连子回复一并删除并修正 `comment_count` |
-| POST | `/v1/uploads/presign` | 图片 / 视频：匿名 / 登录；更新日志附件：仅管理员 |
+| POST | `/v1/uploads/presign` | 图片 / 视频：匿名 / 登录；更新日志 / 公告附件与 `requirement_image`：仅管理员 |
 | GET | `/v1/changelogs`、`/v1/changelogs/{id}` | 公开；草稿仅管理员 |
 | POST / PATCH / DELETE | `/v1/changelogs[/{id}]` | 管理员；请求可带 `attachments` |
 | GET | `/v1/changelogs/{id}/attachments/{attachment_id}` | 公开（草稿仅管理员）；强制下载 |

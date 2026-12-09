@@ -43,7 +43,7 @@ cd backend
 uv sync
 uv run alembic upgrade head            # 唯一 schema 权威，禁止 create_all
 uv run python -m scripts.bootstrap_storage  # 建 bucket=storage 并开启匿名只读
-uv run python -m scripts.seed_dev      # 可选：种子数据（含评论提及、时间线任务、公告与附件）+ 演示图片/MP4 上传 RustFS
+uv run python -m scripts.seed_dev      # 可选：种子数据（含评论提及、需求项与公开路线图、公告与附件）+ 演示图片/MP4 上传 RustFS
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
@@ -116,7 +116,8 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | P3 SSO + 角色 + 状态机 + 评论 | ✅ 本地 | HS256 SSO 登录与会话、四角色模型（系统管理员 / 管理员 / 用户 / 匿名）、匿名数据合并、Post 状态机与编辑权限、更新日志管理员写与任意类型附件、富文本 3 层楼中楼评论（图片 / 视频） |
 | P4 加固 + CI | ✅ 本地 | 安全头 / SSO 日志脱敏 / 富文本白名单与体积上限、限流清理、8.2 验收补齐、Postgres 迁移演练、双 CI workflow（含 GHCR 镜像构建） |
 | 运营完善 | ✅ 本地 | 标签筛选（多选 OR）、审计日志（管理员操作留痕 + 查询页）、未引用上传对象清理（CLI + 管理员触发）、Vitest 前端单测替代浏览器脚本 |
-| 任务时间线 | ✅ 本地 | 反馈状态时间线与修改人、被提及用户接受 / 完成任务、任务接受人存储与时间线事件 |
+| 任务时间线 | ✅ 本地 | 反馈状态时间线与修改人、被提及用户接受 / 完成任务、任务接受人存储与时间线事件（**已由「需求项 + 路线图」重构取代**，见下行） |
+| 需求项与路线图 | ✅ 本地 | 需求项 `requirements`（可聚合多条反馈或独立存在）、分类 `category` + 派生 `status`、作者单向关闭 / 管理员重开、公开路线图 `/roadmap`（只含 `is_public`、不显示计数） |
 | Docker + Caddy 交付 | ✅ 配置交付 | 双镜像、Compose、Caddy 自动 HTTPS、GHCR 构建、部署文档；当前开发机无 Docker，运行验收待目标机执行 |
 
 近期加固（A2–A5）：会话自动续期（`X-Session-Expired` + refresh 重放）、POST SSO 登录（token 不进 URL）、
@@ -132,7 +133,9 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | `/b/:slug/new`、`/new` | 发布反馈 |
 | `/post/:id`、`/post/:id/edit` | 反馈详情 / 编辑 |
 | `/announcements`、`/changelog` | 公告与更新日志 |
-| `/admin/stats` | 数据统计：指标卡 + 新增趋势 / 状态分布 / 看板分布，`?days=` 取 7 / 30 / 90 |
+| `/admin/roadmap` | 路线图管理：需求项三栏看板 / 列表，筛选、认领、新建与编辑 |
+| `/roadmap`、`/roadmap/:id` | 公开路线图（只含 `is_public` 的需求项，不显示任何计数） |
+| `/admin/stats` | 数据统计：指标卡 + 新增趋势 / 分类分布 / 看板分布，`?days=` 取 7 / 30 / 90 |
 | `/admin/*` | 管理员页面（非管理员 404） |
 
 ## 已实现接口
@@ -143,16 +146,16 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | GET | `/api/v1/dashboard` | 首页聚合：统计、最近反馈 / 公告 / 更新日志，单次请求全拿（按看板可见性过滤） |
 | GET | `/api/v1/boards` | 看板列表（只含可查看的看板；带反馈数、两个角色阈值与当前身份的能力位） |
 | GET | `/api/v1/boards/{slug}` | 看板详情 |
-| GET | `/api/v1/boards/{slug}/posts?limit=&cursor=` | 看板内反馈列表，keyset 分页；支持 `status=`、`sort=recent\|top`、`q=` 标题/摘要搜索、重复 `tag=` 标签筛选（OR） |
+| GET | `/api/v1/boards/{slug}/posts?limit=&cursor=` | 看板内反馈列表，keyset 分页；支持 `category=`、`sort=recent\|top`、`q=` 标题/摘要搜索、重复 `tag=` 标签筛选（OR） |
 | POST | `/api/v1/boards/{slug}/posts` | 发布反馈（`201`，匿名或登录）；可带自定义昵称、浏览器环境信息与标签（≤5 个） |
 | GET | `/api/v1/site` | 站点配置（当前为 `APP_NAME`） |
 | GET | `/api/v1/admins` | 可 @ 提及的管理员名单（`id` + 展示名，公开，不含邮箱） |
-| GET | `/api/v1/admin/stats?days=` | 数据统计（管理员）：计数、零填充趋势、活跃用户与 Top 5、任务概览、状态与看板分布 |
+| GET | `/api/v1/admin/stats?days=` | 数据统计（管理员）：计数、零填充趋势、活跃用户与 Top 5、需求项概览、分类与看板分布 |
 | GET | `/api/v1/tags` | 内置标签列表（含使用数）；`include_custom=true` 返回全部标签，`board=<slug>` 把使用数限定在该看板 |
 | GET | `/api/v1/admin/tags` | 全部标签（管理员） |
 | POST | `/api/v1/admin/tags` | 新增内置标签（管理员） |
 | DELETE | `/api/v1/admin/tags/{id}` | 删除标签并从所有反馈移除（管理员） |
-| GET | `/api/v1/posts?limit=&cursor=` | 全部看板的反馈聚合列表；支持 `board=`、`status=`、`sort=`、`q=`、重复 `tag=` |
+| GET | `/api/v1/posts?limit=&cursor=` | 全部看板的反馈聚合列表；支持 `board=`、`category=`（重复，`unclassified` = 未分类）、`sort=`、`q=`、重复 `tag=` |
 | GET | `/api/v1/admin/audit-logs?limit=&before_id=&action=` | 管理操作审计日志（管理员，按 id 倒序） |
 | GET | `/api/v1/admin/users?limit=&before_id=&q=&role=` | 用户目录（管理员，只读；账号由 SSO 首登创建） |
 | POST | `/api/v1/admin/uploads/cleanup?dry_run=&grace_hours=` | 清理超期未引用上传对象（管理员，可预演） |
@@ -160,14 +163,14 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | POST / PATCH / DELETE | `/api/v1/admin/boards[/{id}]` | 新建 / 修改 / 删除看板（管理员；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除） |
 | GET | `/api/v1/posts/{id}` | 反馈详情（含 Tiptap JSON、看板、`can_edit` / `can_close`、时间线；`contact` 仅作者与管理员可见） |
 | PATCH | `/api/v1/posts/{id}` | 编辑反馈 / 标签 / 联系方式（登录作者、匿名 cookie 持有者、管理员；关闭态仅管理员） |
-| PATCH | `/api/v1/posts/{id}/status` | 状态流转（管理员任意，作者仅单向关闭） |
-| POST | `/api/v1/posts/{id}/task/accept` | 被提及用户接受任务（置为进行中） |
-| POST | `/api/v1/posts/{id}/task/complete` | 任务接受者完成任务（置为已完成） |
+| PATCH | `/api/v1/posts/{id}/category` | 设置反馈分类（管理员）；`status` 由分类派生 |
+| POST | `/api/v1/posts/{id}/close` | 登录作者单向关闭自己的反馈 |
+| POST | `/api/v1/posts/{id}/reopen` | 管理员撤销作者的关闭 |
 | POST | `/api/v1/posts/{id}/vote` | 投票（幂等，关闭后拒绝） |
 | DELETE | `/api/v1/posts/{id}/vote` | 取消投票（幂等） |
 | GET | `/api/v1/posts/{id}/comments` | 评论扁平列表（含 `parent_id`） |
 | POST | `/api/v1/posts/{id}/comments` | 发表评论（≤3 层，超出挂根并「回复 @xxx」） |
-| POST | `/api/v1/uploads/presign` | 获取 presigned PUT（图片 / MP4，≤100MB）；更新日志 / 公告附件支持任意类型（仅管理员） |
+| POST | `/api/v1/uploads/presign` | 获取 presigned PUT（图片 / MP4，≤100MB）；更新日志 / 公告附件支持任意类型、需求项图片 `requirement_image` 仅管理员 |
 | GET | `/api/v1/changelogs?limit=&cursor=` | 已发布更新日志列表；管理员可用 `include_drafts=true` |
 | POST/PATCH/DELETE | `/api/v1/changelogs[/{id}]` | 更新日志写（仅管理员）；可携带最多 10 个附件 |
 | GET | `/api/v1/changelogs/{id}/attachments/{attachment_id}` | 下载附件（草稿仅管理员，强制 attachment） |

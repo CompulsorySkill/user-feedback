@@ -7,19 +7,19 @@ from datetime import UTC, datetime, time
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppException
-from app.repositories.stats import STATUS_ORDER, StatsRepository, day_span
+from app.repositories.stats import CATEGORY_ORDER, StatsRepository, day_span
 from app.schemas.stats import (
     ActivePoint,
     ActiveUserSlice,
     AssigneeSlice,
     BoardRef,
     BoardSlice,
+    CategorySlice,
     DailyPoint,
+    RequirementDailyPoint,
+    RequirementStats,
     StatsCounts,
     StatsSummary,
-    StatusSlice,
-    TaskDailyPoint,
-    TaskStats,
 )
 from app.services.dashboard import RECENT_WINDOW
 
@@ -66,7 +66,7 @@ class StatsService:
             since=naive - RECENT_WINDOW, board_id=board_id
         )
         daily = await self.stats.daily_counts(since=window_start, board_id=board_id)
-        by_status = await self.stats.count_by_status(board_id=board_id)
+        by_status = await self.stats.count_by_category(board_id=board_id)
         active_daily = await self.stats.daily_active_by_user(since=window_start)
         anonymous_daily = await self.stats.daily_active_anonymous(since=window_start)
         active_users = await self.stats.count_active_users(since=window_start)
@@ -76,13 +76,13 @@ class StatsService:
         )
         top_ids = {user_id for user_id, _name, _actions in top_users}
         by_board = await self.stats.count_by_board()
-        task_total, task_done = await self.stats.task_counts()
-        task_pending = await self.stats.count_pending_tasks()
-        task_avg = await self.stats.average_task_days()
-        task_accepted, task_completed = await self.stats.daily_task_flow(
+        task_total, task_done = await self.stats.requirement_counts()
+        task_pending = await self.stats.count_unassigned_requirements()
+        task_avg = await self.stats.average_requirement_days()
+        task_created, task_completed = await self.stats.daily_requirement_flow(
             since=window_start
         )
-        task_assignees = await self.stats.tasks_by_assignee(limit=TOP_USER_LIMIT)
+        task_assignees = await self.stats.requirements_by_assignee(limit=TOP_USER_LIMIT)
 
         # 每日活跃人拆到人：Top 5 各自一根，其他登录用户合一根，匿名单独一根。
         per_day: dict[str, dict[str, int]] = {day.isoformat(): {} for day in span}
@@ -107,8 +107,8 @@ class StatsService:
                 recent=recent,
                 active_users=active_users,
                 active_anonymous=active_anonymous,
-                tasks_open=task_total - task_done,
-                tasks_done=task_done,
+                requirements_open=task_total - task_done,
+                requirements_done=task_done,
             ),
             series=[
                 DailyPoint(date=day, count=daily.get(day.isoformat(), 0))
@@ -124,15 +124,15 @@ class StatsService:
                 )
                 for day in span
             ],
-            task_series=[
-                TaskDailyPoint(
+            requirement_series=[
+                RequirementDailyPoint(
                     date=day,
-                    accepted=task_accepted.get(day.isoformat(), 0),
+                    created=task_created.get(day.isoformat(), 0),
                     completed=task_completed.get(day.isoformat(), 0),
                 )
                 for day in span
             ],
-            task_assignees=[
+            requirement_assignees=[
                 AssigneeSlice(name=name, done=done, open=total - done)
                 for name, done, total in task_assignees
             ],
@@ -140,17 +140,17 @@ class StatsService:
                 ActiveUserSlice(user_id=user_id, name=name, actions=actions)
                 for user_id, name, actions in top_users
             ],
-            tasks=TaskStats(
+            requirements=RequirementStats(
                 total=task_total,
                 open=task_total - task_done,
                 done=task_done,
-                pending=task_pending,
+                unassigned=task_pending,
                 completion_rate=round(task_done / task_total, 4) if task_total else 0.0,
                 avg_days=None if task_avg is None else round(task_avg, 1),
             ),
-            status_breakdown=[
-                StatusSlice(status=status, count=by_status.get(status, 0))
-                for status in STATUS_ORDER
+            category_breakdown=[
+                CategorySlice(category=category, count=by_status.get(category, 0))
+                for category in CATEGORY_ORDER
             ],
             board_breakdown=[
                 BoardSlice(slug=slug, name=name, count=count)

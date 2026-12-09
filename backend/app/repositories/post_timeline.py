@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import PostTask, PostTimelineEvent
+from app.models import PostTimelineEvent
 
 
 class PostTimelineRepository:
@@ -22,11 +22,6 @@ class PostTimelineRepository:
             .order_by(PostTimelineEvent.created_at.asc(), PostTimelineEvent.id.asc())
         )
         return list(rows.scalars().all())
-
-    async def get_task(self, post_id: uuid.UUID) -> PostTask | None:
-        return await self.session.scalar(
-            select(PostTask).where(PostTask.post_id == post_id)
-        )
 
     def add_event(
         self,
@@ -52,20 +47,3 @@ class PostTimelineRepository:
         )
         self.session.add(event)
         return event
-
-    def add_task(
-        self,
-        *,
-        post_id: uuid.UUID,
-        assignee_id: int | None,
-        assignee_name: str,
-        accepted_at: datetime,
-    ) -> PostTask:
-        task = PostTask(
-            post_id=post_id,
-            assignee_id=assignee_id,
-            assignee_name=assignee_name,
-            accepted_at=accepted_at,
-        )
-        self.session.add(task)
-        return task

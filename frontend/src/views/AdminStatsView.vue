@@ -18,10 +18,10 @@ import type { StatsSummary, StatsWindow } from '@/api/types';
 import ActiveUserChart from '@/components/ActiveUserChart.vue';
 import AssigneeChart from '@/components/AssigneeChart.vue';
 import BoardBreakdownChart from '@/components/BoardBreakdownChart.vue';
+import CategoryBreakdownChart from '@/components/CategoryBreakdownChart.vue';
 import PostTrendChart from '@/components/PostTrendChart.vue';
-import StatusBreakdownChart from '@/components/StatusBreakdownChart.vue';
-import TaskOverview from '@/components/TaskOverview.vue';
-import TaskTrendChart from '@/components/TaskTrendChart.vue';
+import RequirementOverview from '@/components/RequirementOverview.vue';
+import RequirementTrendChart from '@/components/RequirementTrendChart.vue';
 import { Button } from '@/components/ui/button';
 import {
   Empty,
@@ -54,7 +54,7 @@ function normalizeWindow(raw: unknown): StatsWindow {
 
 const days = computed<StatsWindow>(() => normalizeWindow(route.query.days));
 
-/** 状态分布的下钻看板：`null` = 全部看板。 */
+/** 分类分布的下钻看板：`null` = 全部看板。 */
 const boardFilter = computed<string | null>(() => {
   const raw = route.query.board;
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -120,24 +120,24 @@ const activeLegend = computed(() => {
   }
   return rows;
 });
-const taskSeries = computed(() => stats.value?.task_series ?? []);
-const taskAssignees = computed(() => stats.value?.task_assignees ?? []);
-const taskAccepted = computed(() =>
-  taskSeries.value.reduce((sum, point) => sum + point.accepted, 0),
+const requirementSeries = computed(() => stats.value?.requirement_series ?? []);
+const requirementAssignees = computed(() => stats.value?.requirement_assignees ?? []);
+const requirementCreated = computed(() =>
+  requirementSeries.value.reduce((sum, point) => sum + point.created, 0),
 );
 const taskCompleted = computed(() =>
-  taskSeries.value.reduce((sum, point) => sum + point.completed, 0),
+  requirementSeries.value.reduce((sum, point) => sum + point.completed, 0),
 );
-const hasTaskFlow = computed(() =>
-  taskSeries.value.some((point) => point.accepted > 0 || point.completed > 0),
+const hasRequirementFlow = computed(() =>
+  requirementSeries.value.some((point) => point.created > 0 || point.completed > 0),
 );
-const statusSlices = computed(() => stats.value?.status_breakdown ?? []);
+const categorySlices = computed(() => stats.value?.category_breakdown ?? []);
 const boardSlices = computed(() => stats.value?.board_breakdown ?? []);
 const boardOptions = computed(() =>
   boardSlices.value.map((slice) => ({ value: slice.slug, label: slice.name })),
 );
 const appliedBoard = computed(() => stats.value?.board ?? null);
-const hasStatusData = computed(() => statusSlices.value.some((slice) => slice.count > 0));
+const hasCategoryData = computed(() => categorySlices.value.some((slice) => slice.count > 0));
 const hasBoardData = computed(() => boardSlices.value.some((slice) => slice.count > 0));
 
 function messageFor(error: unknown): string {
@@ -180,7 +180,7 @@ function selectWindow(value: unknown): void {
   void router.replace({ query: { ...route.query, days: String(next) } });
 }
 
-/** 看板筛选只作用于状态分布；「全部看板」用 `'all'` 哨兵，写 URL 时直接移除该键。 */
+/** 看板筛选只作用于分类分布；「全部看板」用 `'all'` 哨兵，写 URL 时直接移除该键。 */
 function selectBoard(value: unknown): void {
   const next = value === 'all' || value === '' ? null : String(value);
   const { board: _current, ...rest } = route.query;
@@ -350,11 +350,11 @@ useReloadOnIdentityChange(() => void load());
 
         <section
           class="border-border bg-card flex flex-col gap-3 rounded-lg border px-4 py-4 min-w-0"
-          aria-label="状态分布"
+          aria-label="分类分布"
         >
           <div class="flex items-baseline justify-between gap-2">
             <div class="flex items-baseline gap-2">
-              <h2 class="text-base font-medium">状态分布</h2>
+              <h2 class="text-base font-medium">分类分布</h2>
               <span
                 v-if="appliedBoard"
                 class="text-muted-foreground text-xs"
@@ -364,14 +364,14 @@ useReloadOnIdentityChange(() => void load());
               </span>
             </div>
           </div>
-          <StatusBreakdownChart v-if="hasStatusData" :slices="statusSlices" />
-          <Empty v-else data-empty-status>
+          <CategoryBreakdownChart v-if="hasCategoryData" :slices="categorySlices" />
+          <Empty v-else data-empty-category>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <IconChartPie :size="20" :stroke-width="1.6" />
               </EmptyMedia>
               <EmptyTitle>还没有反馈</EmptyTitle>
-              <EmptyDescription>有反馈之后这里会按状态分档。</EmptyDescription>
+              <EmptyDescription>有反馈之后这里会按分类分档。</EmptyDescription>
             </EmptyHeader>
           </Empty>
         </section>
@@ -399,30 +399,30 @@ useReloadOnIdentityChange(() => void load());
         </Empty>
       </section>
 
-      <TaskOverview :tasks="stats.tasks" :site-scope="Boolean(appliedBoard)" />
+      <RequirementOverview :requirements="stats.requirements" :site-scope="Boolean(appliedBoard)" />
 
       <div class="grid grid-cols-2 gap-6">
         <section
           class="border-border bg-card flex min-w-0 flex-col gap-3 rounded-lg border px-4 py-4"
-          aria-label="任务流转趋势"
+          aria-label="需求项流转趋势"
         >
           <div class="flex items-baseline justify-between gap-2">
-            <h2 class="text-base font-medium">任务流转</h2>
+            <h2 class="text-base font-medium">需求项流转</h2>
             <span class="text-muted-foreground text-xs">
               近 {{ stats.days }} 天
               <span v-if="appliedBoard" data-site-scope>· 全站</span>
             </span>
           </div>
 
-          <ul class="flex items-center gap-4 text-xs" data-task-flow-legend>
+          <ul class="flex items-center gap-4 text-xs" data-requirement-flow-legend>
             <li class="flex items-center gap-1.5">
               <span
                 class="size-2.5 rounded-full"
                 :style="{ background: 'var(--chart-3)' }"
                 aria-hidden="true"
               />
-              接受
-              <span class="font-mono tabular-nums">{{ formatCount(taskAccepted) }}</span>
+              新建
+              <span class="font-mono tabular-nums">{{ formatCount(requirementCreated) }}</span>
             </li>
             <li class="flex items-center gap-1.5">
               <span
@@ -434,14 +434,14 @@ useReloadOnIdentityChange(() => void load());
               <span class="font-mono tabular-nums">{{ formatCount(taskCompleted) }}</span>
             </li>
           </ul>
-          <TaskTrendChart v-if="hasTaskFlow" :points="taskSeries" />
-          <Empty v-else data-empty-task-flow>
+          <RequirementTrendChart v-if="hasRequirementFlow" :points="requirementSeries" />
+          <Empty v-else data-empty-requirement-flow>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <IconChartLine :size="20" :stroke-width="1.6" />
               </EmptyMedia>
-              <EmptyTitle>这段时间没有任务流转</EmptyTitle>
-              <EmptyDescription>被 @ 的人接受任务后就会出现。</EmptyDescription>
+              <EmptyTitle>这段时间没有需求项流转</EmptyTitle>
+              <EmptyDescription>新建或完成需求项后就会出现。</EmptyDescription>
             </EmptyHeader>
           </Empty>
         </section>
@@ -451,7 +451,7 @@ useReloadOnIdentityChange(() => void load());
           aria-label="负责人分布"
         >
           <div class="flex items-baseline justify-between gap-2">
-            <h2 class="text-base font-medium">负责人 Top 5</h2>
+            <h2 class="text-base font-medium">需求项负责人 Top 5</h2>
             <span class="text-muted-foreground text-xs">
               <span v-if="appliedBoard" data-site-scope>全站</span>
             </span>
@@ -475,14 +475,14 @@ useReloadOnIdentityChange(() => void load());
               未完成
             </li>
           </ul>
-          <AssigneeChart v-if="taskAssignees.length" :slices="taskAssignees" />
+          <AssigneeChart v-if="requirementAssignees.length" :slices="requirementAssignees" />
           <Empty v-else data-empty-assignees>
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <IconUsersGroup :size="20" :stroke-width="1.6" />
               </EmptyMedia>
-              <EmptyTitle>还没有人接受任务</EmptyTitle>
-              <EmptyDescription>任务被接受后会按负责人汇总。</EmptyDescription>
+              <EmptyTitle>还没有人负责需求项</EmptyTitle>
+              <EmptyDescription>指派或认领后会按负责人汇总。</EmptyDescription>
             </EmptyHeader>
           </Empty>
         </section>

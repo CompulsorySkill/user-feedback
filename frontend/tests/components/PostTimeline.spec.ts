@@ -1,18 +1,7 @@
-import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { mount } from '@vue/test-utils';
+import { describe, expect, it } from 'vitest';
 
 import type { PostDetail } from '@/api/types';
-
-const mocks = vi.hoisted(() => ({
-  accept: vi.fn(),
-  complete: vi.fn(),
-}));
-
-vi.mock('@/api/postActions', () => ({
-  acceptPostTask: mocks.accept,
-  completePostTask: mocks.complete,
-}));
-
 import PostTimeline from '@/components/PostTimeline.vue';
 
 const stamp = '2026-05-01T12:00:00Z';
@@ -24,7 +13,8 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
     board_name: 'General',
     title: '带时间线的反馈',
     excerpt: '',
-    status: 'planned',
+    status: 'open',
+    category: 'planned',
     vote_count: 0,
     comment_count: 0,
     author_name: 'Alice',
@@ -38,27 +28,30 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
     environment: null,
     can_edit: false,
     can_close: false,
+    can_act: true,
+    can_manage_category: false,
+    can_manage_requirements: false,
+    can_reopen: false,
+    closed_at: null,
+    requirements: [],
     timeline: [
       {
         id: 1,
         event_type: 'created',
         from_status: null,
-        to_status: 'open',
+        to_status: null,
         actor_name: 'Alice',
         created_at: stamp,
       },
       {
         id: 2,
-        event_type: 'status_changed',
-        from_status: 'open',
+        event_type: 'category_changed',
+        from_status: null,
         to_status: 'planned',
         actor_name: 'Admin',
         created_at: stamp,
       },
     ],
-    task: null,
-    can_accept_task: true,
-    can_complete_task: false,
     previous: [],
     next: [],
     references: [],
@@ -67,11 +60,6 @@ function post(overrides: Partial<PostDetail> = {}): PostDetail {
 }
 
 describe('PostTimeline', () => {
-  beforeEach(() => {
-    mocks.accept.mockReset();
-    mocks.complete.mockReset();
-  });
-
   it('展示编辑事件与修改人', () => {
     const wrapper = mount(PostTimeline, {
       props: {
@@ -81,7 +69,7 @@ describe('PostTimeline', () => {
               id: 1,
               event_type: 'created',
               from_status: null,
-              to_status: 'open',
+              to_status: null,
               actor_name: '匿名用户',
               created_at: stamp,
             },
@@ -102,54 +90,54 @@ describe('PostTimeline', () => {
     expect(wrapper.text()).toContain('匿名用户 修改');
   });
 
-  it('展示状态事件与修改人', () => {
+  it('展示分类事件与修改人', () => {
     const wrapper = mount(PostTimeline, { props: { post: post() } });
 
     expect(wrapper.text()).toContain('提出反馈');
-    expect(wrapper.text()).toContain('已计划');
+    expect(wrapper.text()).toContain('分类：已计划');
     expect(wrapper.text()).toContain('Alice 提出');
-    expect(wrapper.text()).toContain('Admin 修改状态');
+    expect(wrapper.text()).toContain('Admin 修改分类');
   });
 
-  it('被提及用户可接受任务并回传更新后的反馈', async () => {
-    const updated = post({ status: 'in_progress', can_accept_task: false });
-    mocks.accept.mockResolvedValue(updated);
-    const wrapper = mount(PostTimeline, { props: { post: post() } });
-
-    const button = wrapper.findAll('button').find((item) => item.text().includes('接受任务'));
-    expect(button).toBeTruthy();
-    await button?.trigger('click');
-    await flushPromises();
-
-    expect(mocks.accept).toHaveBeenCalledWith('post-1');
-    expect(wrapper.emitted('updated')?.[0]).toEqual([updated]);
-  });
-
-  it('任务接受者可完成任务', async () => {
-    const updated = post({ status: 'completed', can_accept_task: false, can_complete_task: false });
-    mocks.complete.mockResolvedValue(updated);
+  it('展示作者关闭与重新打开', () => {
     const wrapper = mount(PostTimeline, {
       props: {
         post: post({
-          status: 'in_progress',
-          task: {
-            assignee_id: 2,
-            assignee_name: 'Worker',
-            accepted_at: stamp,
-            completed_at: null,
-          },
-          can_accept_task: false,
-          can_complete_task: true,
+          closed_at: stamp,
+          can_reopen: true,
+          timeline: [
+            {
+              id: 1,
+              event_type: 'closed_by_author',
+              from_status: null,
+              to_status: null,
+              actor_name: 'Alice',
+              created_at: stamp,
+            },
+            {
+              id: 2,
+              event_type: 'reopened',
+              from_status: null,
+              to_status: null,
+              actor_name: 'Admin',
+              created_at: stamp,
+            },
+          ],
         }),
       },
     });
 
-    expect(wrapper.text()).toContain('任务接受人：Worker');
-    const button = wrapper.findAll('button').find((item) => item.text().includes('完成任务'));
-    await button?.trigger('click');
-    await flushPromises();
+    expect(wrapper.text()).toContain('作者关闭');
+    expect(wrapper.text()).toContain('Alice 关闭了反馈');
+    expect(wrapper.text()).toContain('重新打开');
+    expect(wrapper.text()).toContain('Admin 重新打开了反馈');
+    // 作者关闭时给出说明，管理员侧不再提示「仍可重新打开」。
+    expect(wrapper.text()).toContain('关闭这条反馈');
+  });
 
-    expect(mocks.complete).toHaveBeenCalledWith('post-1');
-    expect(wrapper.emitted('updated')?.[0]).toEqual([updated]);
+  it('没有事件时给出空态', () => {
+    const wrapper = mount(PostTimeline, { props: { post: post({ timeline: [] }) } });
+
+    expect(wrapper.text()).toContain('暂无进度记录');
   });
 });

@@ -2,7 +2,7 @@
 import { VisAxis, VisLine, VisXYContainer } from '@unovis/vue';
 import { computed } from 'vue';
 
-import type { TaskDailyPoint } from '@/api/types';
+import type { RequirementDailyPoint } from '@/api/types';
 import {
   ChartContainer,
   ChartCrosshair,
@@ -13,17 +13,17 @@ import {
 import { formatDayLabel } from '@/utils/stats';
 
 const props = defineProps<{
-  points: TaskDailyPoint[];
+  points: RequirementDailyPoint[];
 }>();
 
 const chartConfig: ChartConfig = {
-  accepted: { label: '接受', color: 'var(--chart-3)' },
+  created: { label: '新建', color: 'var(--chart-3)' },
   completed: { label: '完成', color: 'var(--chart-5)' },
 };
 
-const x = (_point: TaskDailyPoint, index: number) => index;
-const accepted = (point: TaskDailyPoint) => point.accepted;
-const completed = (point: TaskDailyPoint) => point.completed;
+const x = (_point: RequirementDailyPoint, index: number) => index;
+const created = (point: RequirementDailyPoint) => point.created;
+const completed = (point: RequirementDailyPoint) => point.completed;
 
 const labelFor = (value: number | Date) => formatDayLabel(props.points[Number(value)]?.date ?? '');
 const tooltip = computed(() =>
@@ -36,7 +36,7 @@ const tooltip = computed(() =>
     <VisXYContainer :data="points" :margin="{ left: 8, right: 12, top: 8, bottom: 4 }">
       <VisLine
         :x="x"
-        :y="[accepted, completed]"
+        :y="[created, completed]"
         :color="['var(--chart-3)', 'var(--chart-5)']"
         :line-width="2"
       />

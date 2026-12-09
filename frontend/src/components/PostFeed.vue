@@ -13,7 +13,7 @@ import {
 } from '@/api/boards';
 import { ApiError } from '@/api/client';
 import { listFilterTags } from '@/api/tags';
-import type { AuthorFacet, PostStatus, PostSummary, TagSummary } from '@/api/types';
+import type { AuthorFacet, PostSummary, TagSummary } from '@/api/types';
 import EmptyState from '@/components/EmptyState.vue';
 import FilterCombobox from '@/components/FilterCombobox.vue';
 import PostCard from '@/components/PostCard.vue';
@@ -27,11 +27,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
+import type { PostCategoryFilter } from '@/utils/postFilters';
 import {
   normalizeAuthor,
   normalizeSearch,
   normalizeSort,
-  normalizeStatuses,
+  normalizeCategories,
   normalizeTags,
 } from '@/utils/postFilters';
 
@@ -43,12 +44,14 @@ interface FilterOption {
   hint?: string | number;
 }
 
-const STATUS_FILTERS: FilterOption[] = [
-  { value: 'open', label: '待处理' },
+const CATEGORY_FILTERS: FilterOption[] = [
+  { value: 'unclassified', label: '待分类' },
+  { value: 'backlog', label: '待排期' },
   { value: 'planned', label: '已计划' },
-  { value: 'in_progress', label: '进行中' },
+  { value: 'started', label: '进行中' },
   { value: 'completed', label: '已完成' },
-  { value: 'closed', label: '已关闭' },
+  { value: 'not_planned', label: '不计划' },
+  { value: 'duplicate', label: '重复' },
 ];
 const SORT_OPTIONS: Array<{ value: PostSort; label: string }> = [
   { value: 'recent', label: '最近' },
@@ -72,7 +75,7 @@ const loadingMore = ref(false);
 const errorMessage = ref('');
 const loadMoreError = ref('');
 
-const statusFilter = ref<PostStatus[]>(normalizeStatuses(route.query.status));
+const categoryFilter = ref<PostCategoryFilter[]>(normalizeCategories(route.query.category));
 const sort = ref<PostSort>(normalizeSort(route.query.sort));
 const tagFilter = ref<string[]>(normalizeTags(route.query.tag));
 const authorFilter = ref<string | null>(normalizeAuthor(route.query.author));
@@ -117,7 +120,7 @@ function scheduleLoad(): void {
 
 const hasFilter = computed(
   () =>
-    statusFilter.value.length > 0 ||
+    categoryFilter.value.length > 0 ||
     sort.value !== 'recent' ||
     tagFilter.value.length > 0 ||
     authorFilter.value !== null ||
@@ -128,7 +131,7 @@ function options(cursor?: string | null): ListPostsOptions & { board?: string | 
   return {
     limit: PAGE_SIZE,
     cursor: cursor ?? null,
-    status: statusFilter.value,
+    categories: categoryFilter.value,
     author: authorFilter.value,
     sort: sort.value,
     q: searchQuery.value || null,
@@ -184,7 +187,7 @@ async function loadMore(): Promise<void> {
 
 function syncQuery(): void {
   const query: Record<string, string | string[]> = {};
-  if (statusFilter.value.length) query.status = statusFilter.value;
+  if (categoryFilter.value.length) query.category = categoryFilter.value;
   if (authorFilter.value) query.author = authorFilter.value;
   if (sort.value !== 'recent') query.sort = sort.value;
   if (tagFilter.value.length) query.tag = tagFilter.value;
@@ -192,10 +195,10 @@ function syncQuery(): void {
   void router.replace({ query });
 }
 
-function setStatuses(values: string[]): void {
-  const next = normalizeStatuses(values) as PostStatus[];
-  if (next.join() === statusFilter.value.join()) return;
-  statusFilter.value = next;
+function setCategories(values: string[]): void {
+  const next = normalizeCategories(values);
+  if (next.join() === categoryFilter.value.join()) return;
+  categoryFilter.value = next;
   syncQuery();
 }
 
@@ -240,7 +243,7 @@ function clearSearch(): void {
 }
 
 function clearFilters(): void {
-  statusFilter.value = [];
+  categoryFilter.value = [];
   sort.value = 'recent';
   tagFilter.value = [];
   authorFilter.value = null;
@@ -293,9 +296,15 @@ watch(
   },
 );
 watch(
-  () => [route.query.status, route.query.sort, route.query.tag, route.query.q, route.query.author],
+  () => [
+    route.query.category,
+    route.query.sort,
+    route.query.tag,
+    route.query.q,
+    route.query.author,
+  ],
   () => {
-    statusFilter.value = normalizeStatuses(route.query.status);
+    categoryFilter.value = normalizeCategories(route.query.category);
     sort.value = normalizeSort(route.query.sort);
     tagFilter.value = normalizeTags(route.query.tag);
     authorFilter.value = normalizeAuthor(route.query.author);
@@ -346,11 +355,11 @@ watch(
 
     <div class="filter-bar filter-bar-options">
       <FilterCombobox
-        label="状态"
+        label="分类"
         multiple
-        :model-value="statusFilter"
-        :options="STATUS_FILTERS"
-        @update:model-value="setStatuses"
+        :model-value="categoryFilter"
+        :options="CATEGORY_FILTERS"
+        @update:model-value="setCategories"
       />
       <FilterCombobox
         label="标签"

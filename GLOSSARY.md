@@ -76,10 +76,31 @@ Top 5 按窗口内**动作数**排，柱高是**在场天数**（两个数回答
 活跃用户、任务与看板分布仍是**全站口径**，页面上标「全站」——口径按「数的是反馈还是人」划分。
 未知 slug 按未筛处理并回显 `board: null`，前端把失效参数从 URL 上摘掉。
 
-**任务概览（tasks）**
-以**反馈**为单位的任务统计（`post_tasks` 每篇最多一行）：`total` 已接受、`open` 未完成、
-`done` 已完成、`pending` 被 @ 但**还没有人接受**的反馈数（`post_mentions` 去重 post 后排除已有任务）、
-`completion_rate` = `done / total`、`avg_days` = 已完成任务的平均耗时（天，无已完成时为 `null`）。
+**需求项（requirement）**
+工作的最小单位（`requirements`）。与反馈是**多对多纯关联**（`post_requirements`），
+也可以没有任何反馈独立存在。字段：`title`、富文本 `content`、`status`（`planned / started /
+completed`）、`priority`（`high / medium / low`）、`is_public`、多指派人（`requirement_assignees`，存名字快照）
+与完成人快照。**不等于反馈**（一条反馈可以拆成多项，一项也可以聚合多条反馈），
+**也不等于旧任务**（`post_tasks` 已删除，每篇反馈最多一行的时代结束了）。
+`is_public=true` 才会出现在公开路线图上；撤销后对外一律 404。
+
+**分类（category）**
+反馈的**处置结论**，唯一由管理员填写：`backlog / planned / started / completed /
+not_planned / duplicate`，可为 `null`（未分类）。`status`（`open / closed`）是它的**派生值**：
+分类进入终态（`completed / not_planned / duplicate`）或作者主动关闭 ⇒ `closed`。
+没有任何接口单独写 `status`。**分类与需求项 `status` 是两件独立的事，不做联动**——
+前者是「我们怎么处置这条反馈」，后者是「这块工作做到哪」（见 `docs/adr/0004`）。
+
+**公开路线图（roadmap）**
+公开页 `/roadmap` 与 `/roadmap/:id`，只服务 `is_public` 的需求项：
+两栏看板（已计划 / 进行中）+ 下方「已上线」折叠列表（按完成时间倒序分页）。
+故意**不显示任何计数**（反馈条数、票数、评论数都不给）——对用户许不了的数字不展示。
+详情页的「相关反馈」按当前身份过滤不可查看的看板（与反馈详情同一套 404 语义）。
+
+**需求项概览（requirements）**
+以**需求项**为单位的统计：`total`、`open`（未完成）、`done`（已完成）、
+`unassigned`（未完成且无人指派）、`completion_rate` = `done / total`、
+`avg_days` = 已完成项的 `completed_at - coalesce(started_at, created_at)` 平均值。
 全量口径，不随统计窗口变化。
 
 

@@ -10,9 +10,13 @@ from app.models.changelog_attachment import ChangelogAttachment
 from app.models.comment import Comment
 from app.models.post import Post
 from app.models.post_mention import PostMention
-from app.models.post_task import PostTask
 from app.models.post_timeline import PostTimelineEvent
 from app.models.rate_limit import RateLimitCounter
+from app.models.requirement import (
+    PostRequirement,
+    Requirement,
+    RequirementAssignee,
+)
 from app.models.tag import PostTag, Tag
 from app.models.upload import Upload
 from app.models.user import User
@@ -29,10 +33,12 @@ __all__ = [
     "Comment",
     "Post",
     "PostMention",
+    "PostRequirement",
     "PostTag",
-    "PostTask",
     "PostTimelineEvent",
     "RateLimitCounter",
+    "Requirement",
+    "RequirementAssignee",
     "Tag",
     "Upload",
     "User",

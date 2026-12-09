@@ -1,28 +1,34 @@
-import type { PostStatus } from '@/api/types';
+import type { PostCategory } from '@/api/types';
 
 export type PostSort = 'recent' | 'top';
 
-export const POST_STATUSES: PostStatus[] = [
-  'open',
+/** 列表筛选的取值：6 个分类 + 「未分类」哨兵（SQL 侧翻成 `IS NULL`）。 */
+export type PostCategoryFilter = PostCategory | 'unclassified';
+
+export const POST_CATEGORIES: PostCategory[] = [
+  'backlog',
   'planned',
-  'in_progress',
+  'started',
   'completed',
-  'closed',
+  'not_planned',
+  'duplicate',
 ];
 
-const VALID_STATUSES = new Set<string>(POST_STATUSES);
+export const POST_CATEGORY_FILTERS: PostCategoryFilter[] = [...POST_CATEGORIES, 'unclassified'];
+
+const VALID_CATEGORIES = new Set<string>(POST_CATEGORY_FILTERS);
 export const MAX_FILTER_TAGS = 5;
 
-/** URL 中 status 可能是单个字符串（?status=open）或数组（?status=open&status=planned）。 */
-export function normalizeStatuses(value: unknown): PostStatus[] {
+/** URL 中 category 可能是单个值（?category=planned）或数组（?category=planned&category=duplicate）。 */
+export function normalizeCategories(value: unknown): PostCategoryFilter[] {
   const raw = Array.isArray(value) ? value : value === undefined || value === null ? [] : [value];
-  const statuses: PostStatus[] = [];
+  const categories: PostCategoryFilter[] = [];
   for (const item of raw) {
-    if (typeof item !== 'string' || !VALID_STATUSES.has(item)) continue;
-    const status = item as PostStatus;
-    if (!statuses.includes(status)) statuses.push(status);
+    if (typeof item !== 'string' || !VALID_CATEGORIES.has(item)) continue;
+    const category = item as PostCategoryFilter;
+    if (!categories.includes(category)) categories.push(category);
   }
-  return statuses;
+  return categories;
 }
 
 export function normalizeSearch(value: unknown): string {
@@ -59,7 +65,7 @@ export function normalizeSort(value: unknown): PostSort {
 export interface PostQueryOptions {
   limit?: number;
   cursor?: string | null;
-  status?: PostStatus[] | null;
+  categories?: PostCategoryFilter[] | null;
   author?: string | null;
   sort?: PostSort;
   q?: string | null;
@@ -71,7 +77,9 @@ export function buildPostQuery(options: PostQueryOptions): string {
   const params = new URLSearchParams();
   params.set('limit', String(options.limit ?? 10));
   if (options.cursor) params.set('cursor', options.cursor);
-  for (const status of normalizeStatuses(options.status)) params.append('status', status);
+  for (const category of normalizeCategories(options.categories)) {
+    params.append('category', category);
+  }
   if (options.author) params.set('author', options.author);
   params.set('sort', options.sort ?? 'recent');
   if (options.q) params.set('q', options.q.trim());

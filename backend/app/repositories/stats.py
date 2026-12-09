@@ -11,7 +11,15 @@ from datetime import date, datetime
 from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Board, Comment, Post, PostMention, PostTask, User, Vote
+from app.models import (
+    Board,
+    Comment,
+    Post,
+    Requirement,
+    RequirementAssignee,
+    User,
+    Vote,
+)
 
 
 class StatsRepository:
@@ -74,6 +82,16 @@ class StatsRepository:
             stmt = stmt.where(Post.board_id == board_id)
         rows = await self.session.execute(stmt)
         return {status: int(count) for status, count in rows}
+
+    async def count_by_category(
+        self, *, board_id: int | None = None
+    ) -> dict[str | None, int]:
+        """按处置分类计数；`None` 键 = 未分类。仍可随看板下钻。"""
+        stmt = select(Post.category, func.count(Post.id)).group_by(Post.category)
+        if board_id is not None:
+            stmt = stmt.where(Post.board_id == board_id)
+        rows = await self.session.execute(stmt)
+        return {category: int(count) for category, count in rows}
 
     async def get_board(self, slug: str) -> tuple[int, str] | None:
         """按 slug 取（id, name）；未知 slug 由 service 当作「未筛选」。"""
@@ -200,84 +218,84 @@ class StatsRepository:
         ]
 
     # ------------------------------------------------------------------ #
-    # 任务：以「反馈」为单位（post_tasks 每篇最多一行）
+    # 需求项：以「需求项」为单位（与旧 post_tasks 的口径不同）
     # ------------------------------------------------------------------ #
 
-    async def task_counts(self) -> tuple[int, int]:
+    async def requirement_counts(self) -> tuple[int, int]:
         """（总数, 已完成）；未完成 = 总数 - 已完成。"""
         stmt = select(
-            func.count(PostTask.id),
+            func.count(Requirement.id),
             func.coalesce(
-                func.sum(case((PostTask.completed_at.is_not(None), 1), else_=0)), 0
+                func.sum(case((Requirement.completed_at.is_not(None), 1), else_=0)),
+                0,
             ),
         )
         total, done = (await self.session.execute(stmt)).one()
         return int(total), int(done)
 
-    async def count_pending_tasks(self) -> int:
-        """被 @ 过但还没有人接受的反馈数（同一篇被 @ 多次只算一条）。"""
-        accepted = select(PostTask.post_id)
-        stmt = select(func.count(func.distinct(PostMention.post_id))).where(
-            PostMention.post_id.not_in(accepted)
+    async def count_unassigned_requirements(self) -> int:
+        """未完成且一个人都没指派的需求项数（取代旧的「被 @ 但没人接受」）。"""
+        assigned = select(RequirementAssignee.requirement_id)
+        stmt = select(func.count(Requirement.id)).where(
+            Requirement.completed_at.is_(None),
+            Requirement.id.not_in(assigned),
         )
         return int(await self.session.scalar(stmt) or 0)
 
-    async def average_task_days(self) -> float | None:
-        """已完成任务的平均耗时（天）；无已完成时为 None。"""
+    async def average_requirement_days(self) -> float | None:
+        """已完成项的平均耗时（天）：从首次开工到完成；没开工就退回创建时间。"""
+        started = func.coalesce(Requirement.started_at, Requirement.created_at)
         dialect = self._dialect()
-        if dialect == "sqlite":
-            delta = func.julianday(PostTask.completed_at) - func.julianday(
-                PostTask.accepted_at
-            )
-        elif dialect == "postgresql":
-            delta = (
-                func.extract("epoch", PostTask.completed_at - PostTask.accepted_at)
-                / 86400.0
-            )
+        if dialect == "postgresql":
+            delta = func.extract("epoch", Requirement.completed_at - started) / 86400.0
         else:
-            delta = func.julianday(PostTask.completed_at) - func.julianday(
-                PostTask.accepted_at
-            )
-        stmt = select(func.avg(delta)).where(PostTask.completed_at.is_not(None))
+            delta = func.julianday(Requirement.completed_at) - func.julianday(started)
+        stmt = select(func.avg(delta)).where(Requirement.completed_at.is_not(None))
         value = await self.session.scalar(stmt)
         return None if value is None else float(value)
 
-    async def daily_task_flow(
+    async def daily_requirement_flow(
         self, *, since: datetime
     ) -> tuple[dict[str, int], dict[str, int]]:
-        """（每日接受, 每日完成）；两张图共用日期轴，零填充由 service 做。"""
-        accepted_day = self._day_expr(PostTask.accepted_at)
-        accepted_stmt = (
-            select(accepted_day.label("day"), func.count(PostTask.id))
-            .where(PostTask.accepted_at >= since)
-            .group_by(accepted_day)
+        """（每日新建, 每日完成）；零填充由 service 做。"""
+        created_day = self._day_expr(Requirement.created_at)
+        created_stmt = (
+            select(created_day.label("day"), func.count(Requirement.id))
+            .where(Requirement.created_at >= since)
+            .group_by(created_day)
         )
-        completed_day = self._day_expr(PostTask.completed_at)
+        completed_day = self._day_expr(Requirement.completed_at)
         completed_stmt = (
-            select(completed_day.label("day"), func.count(PostTask.id))
-            .where(PostTask.completed_at.is_not(None), PostTask.completed_at >= since)
+            select(completed_day.label("day"), func.count(Requirement.id))
+            .where(
+                Requirement.completed_at.is_not(None),
+                Requirement.completed_at >= since,
+            )
             .group_by(completed_day)
         )
-        accepted = {
+        created = {
             str(key): int(count)
-            for key, count in await self.session.execute(accepted_stmt)
+            for key, count in await self.session.execute(created_stmt)
         }
         completed = {
             str(key): int(count)
             for key, count in await self.session.execute(completed_stmt)
         }
-        return accepted, completed
+        return created, completed
 
-    async def tasks_by_assignee(self, *, limit: int = 5) -> list[tuple[str, int, int]]:
-        """负责人榜单（未完成 / 已完成）；用名字快照分组，成员被删也还在。"""
-        total = func.count(PostTask.id)
+    async def requirements_by_assignee(
+        self, *, limit: int = 5
+    ) -> list[tuple[str, int, int]]:
+        """负责人榜单（名字, 已完成, 未完成）：多人指派下按**人**去重聚合。"""
         done = func.coalesce(
-            func.sum(case((PostTask.completed_at.is_not(None), 1), else_=0)), 0
+            func.sum(case((Requirement.completed_at.is_not(None), 1), else_=0)), 0
         )
+        total = func.count(Requirement.id)
         stmt = (
-            select(PostTask.assignee_name, done, total)
-            .group_by(PostTask.assignee_name)
-            .order_by(total.desc(), PostTask.assignee_name.asc())
+            select(RequirementAssignee.name, done, total)
+            .join(Requirement, Requirement.id == RequirementAssignee.requirement_id)
+            .group_by(RequirementAssignee.name)
+            .order_by(total.desc(), RequirementAssignee.name.asc())
             .limit(limit)
         )
         rows = await self.session.execute(stmt)
@@ -287,8 +305,17 @@ class StatsRepository:
         ]
 
 
-# 状态顺序固定：图表与图例都按它排，缺的档由 service 填 0。
-STATUS_ORDER = ("open", "planned", "in_progress", "completed", "closed")
+# 分类顺序固定：图表与图例都按它排，缺的档由 service 填 0。
+# `None` = 未分类（数据库里是 NULL）。
+CATEGORY_ORDER = (
+    None,
+    "backlog",
+    "planned",
+    "started",
+    "completed",
+    "not_planned",
+    "duplicate",
+)
 
 
 def day_span(end: date, days: int) -> list[date]:

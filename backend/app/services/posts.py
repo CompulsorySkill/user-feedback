@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.errors import AppException
 from app.core.identity import (
     AnonymousIdentity,
@@ -23,6 +22,7 @@ from app.core.pagination import (
 )
 from app.core.rate_limit import enforce_rate_limit
 from app.models import Post, Tag
+from app.models.post import status_for
 from app.repositories.boards import BoardRepository
 from app.repositories.comments import CommentRepository
 from app.repositories.post_timeline import PostTimelineRepository
@@ -39,8 +39,8 @@ from app.schemas.post import (
     PostDetail,
     PostNeighbor,
     PostReference,
+    PostRequirementRef,
     PostSummary,
-    PostTaskInfo,
     PostTimelineEvent,
     PostUpdateRequest,
 )
@@ -52,6 +52,7 @@ from app.services.board_access import (
     identity_role,
 )
 from app.services.mentions import MentionService
+from app.services.requirements import RequirementService
 from app.services.rich_text import (
     collect_media_keys,
     referenced_post_ids,
@@ -95,7 +96,7 @@ def _is_post_owner(post: Post, viewer: Identity) -> bool:
 
 
 def _can_edit(post: Post, viewer: Identity) -> bool:
-    """镜像 update() 的放行结果：身份命中，且管理员或未被 close 冻结。"""
+    """镜像 update() 的放行结果：身份命中，且管理员或反馈未关闭。"""
     if not _is_post_owner(post, viewer):
         return False
     return (isinstance(viewer, AuthenticatedUser) and viewer.is_admin) or (
@@ -104,7 +105,10 @@ def _can_edit(post: Post, viewer: Identity) -> bool:
 
 
 def _can_close(post: Post, viewer: Identity) -> bool:
-    """作者专有的单向关闭权：登录作者本人，且尚未关闭。"""
+    """作者专有的单向关闭权：登录作者本人，且反馈仍未关闭。
+
+    「仍未关闭」看派生出来的 status：作者关闭与管理员把分类置为终态都会让它变 closed。
+    """
     return (
         isinstance(viewer, AuthenticatedUser)
         and post.author_id == viewer.user.id
@@ -130,7 +134,8 @@ def _summary(
         board_name=board_name,
         title=post.title,
         excerpt=post.excerpt,
-        status=post.status,
+        status=post.status,  # type: ignore[arg-type]
+        category=post.category,  # type: ignore[arg-type]
         vote_count=post.vote_count,
         comment_count=post.comment_count,
         author_name=author_name,
@@ -154,6 +159,7 @@ class PostService:
         comments: CommentRepository,
         users: UserRepository,
         mentions: MentionService,
+        requirements: RequirementService,
     ) -> None:
         self.session = session
         self.posts = posts
@@ -164,17 +170,8 @@ class PostService:
         self.comments = comments
         self.users = users
         self.mentions = mentions
+        self.requirement_service = requirements
         self.tag_service = TagService(session, tags)
-
-    async def _task_mentioned_user_ids(self, post_id: uuid.UUID) -> set[int]:
-        ids = await self.mentions.user_ids(post_id)
-        if not ids:
-            return set()
-        # 编辑器只允许 @ 管理员；任务权限也只认管理员 mention，防止伪造 self-mention 提权。
-        # 系统管理员由 ADMIN_EMAILS 派生、不落库，因此名单要带上 env 邮箱。
-        return ids & await self.users.list_admin_ids(
-            system_admin_emails=settings.admin_email_set
-        )
 
     async def _paginate(
         self,
@@ -225,7 +222,7 @@ class PostService:
         limit: int,
         cursor_raw: str | None,
         identity: Identity = None,
-        status: list[str] | None = None,
+        categories: list[str] | None = None,
         author: str | None = None,
         sort: str = "recent",
         query: str | None = None,
@@ -243,7 +240,7 @@ class PostService:
                 board.id,
                 limit=size,
                 sort=order,
-                statuses=status,
+                categories=categories,
                 author=author,
                 query=query,
                 tag_normalized=tag_normalized,
@@ -261,7 +258,7 @@ class PostService:
         limit: int,
         cursor_raw: str | None,
         identity: Identity = None,
-        status: list[str] | None = None,
+        categories: list[str] | None = None,
         author: str | None = None,
         sort: str = "recent",
         query: str | None = None,
@@ -281,7 +278,7 @@ class PostService:
             return await self.posts.list_all(
                 limit=size,
                 sort=order,
-                statuses=status,
+                categories=categories,
                 author=author,
                 query=query,
                 board_slug=board_slug,
@@ -322,11 +319,12 @@ class PostService:
 
         post, board, author_name = row
         ensure_post_viewable(board, viewer)
-        viewer_id = viewer.user.id if isinstance(viewer, AuthenticatedUser) else None
+        is_admin = isinstance(viewer, AuthenticatedUser) and viewer.is_admin
         boards_caps = board_capabilities(board, identity_role(viewer))
         events = await self.timeline.list_events(post.id)
-        task = await self.timeline.get_task(post.id)
-        mentioned_ids = await self._task_mentioned_user_ids(post.id)
+        linked = await self.requirement_service.list_for_post(
+            post.id, include_private=is_admin
+        )
         tag_map = await self.tags.for_posts([post.id])
         previous, following = await self.posts.neighbors(post)
         ref_ids = referenced_post_ids(post.content)
@@ -348,6 +346,10 @@ class PostService:
             can_edit=_can_edit(post, viewer),
             can_close=_can_close(post, viewer),
             can_act=boards_caps["act"],
+            can_manage_category=is_admin,
+            can_manage_requirements=is_admin,
+            can_reopen=is_admin and post.closed_at is not None,
+            closed_at=post.closed_at,
             timeline=[
                 PostTimelineEvent(
                     id=event.id,
@@ -359,29 +361,16 @@ class PostService:
                 )
                 for event in events
             ],
-            task=(
-                PostTaskInfo(
-                    assignee_id=task.assignee_id,
-                    assignee_name=task.assignee_name,
-                    accepted_at=task.accepted_at,
-                    completed_at=task.completed_at,
+            requirements=[
+                PostRequirementRef(
+                    id=item.id,
+                    title=item.title,
+                    status=item.status,
+                    priority=item.priority,
+                    is_public=item.is_public,
                 )
-                if task is not None
-                else None
-            ),
-            can_accept_task=(
-                viewer_id is not None
-                and viewer_id in mentioned_ids
-                and task is None
-                and post.status not in {"closed", "completed"}
-            ),
-            can_complete_task=(
-                viewer_id is not None
-                and task is not None
-                and task.assignee_id == viewer_id
-                and task.completed_at is None
-                and post.status != "closed"
-            ),
+                for item in linked
+            ],
             previous=[
                 PostNeighbor(id=row[0], title=row[1], created_at=row[2])
                 for row in previous
@@ -446,7 +435,7 @@ class PostService:
             event_type="created",
             actor_id=identity.user.id if authenticated else None,
             actor_name=_editor_name(identity, post),
-            to_status="open",
+            to_status=None,
             created_at=post.created_at,
         )
         await self.mentions.sync(post.id, post.content)
@@ -456,126 +445,84 @@ class PostService:
 
         return await self.get(post.id, identity)
 
-    async def change_status(
-        self, post_id: uuid.UUID, target: str, identity: Identity
+    async def change_category(
+        self, post_id: uuid.UUID, category: str | None, identity: Identity
     ) -> PostDetail:
+        """管理员设置处置分类；`status` 由它派生，不单独写入。"""
         row = await self.posts.get_with_board(post_id)
         if row is None:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
-        post, _board, _author = row
-        previous_status = post.status
-
-        if isinstance(identity, AuthenticatedUser):
-            if identity.is_admin:
-                post.status = target
-            elif post.author_id == identity.user.id:
-                # 作者仅可单向关闭，关闭后不能自行重开。
-                if target != "closed" or post.status == "closed":
-                    raise AppException(
-                        403, code="STATUS_FORBIDDEN", detail="无权变更该状态"
-                    )
-                post.status = "closed"
-            else:
-                raise AppException(
-                    403, code="STATUS_FORBIDDEN", detail="无权变更该状态"
-                )
-        else:
-            # 匿名 Post 无作者身份，匿名 cookie 不作为授权依据。
-            raise AppException(403, code="STATUS_FORBIDDEN", detail="无权变更该状态")
-
-        if post.status != previous_status:
-            self.timeline.add_event(
-                post_id=post.id,
-                event_type="status_changed",
-                actor_id=identity.user.id,
-                actor_name=_actor_name(identity.user),
-                from_status=previous_status,
-                to_status=post.status,
+        if not (isinstance(identity, AuthenticatedUser) and identity.is_admin):
+            raise AppException(
+                403, code="CATEGORY_FORBIDDEN", detail="只有管理员可以设置分类"
             )
-            if post.status == "completed":
-                task = await self.timeline.get_task(post.id)
-                if task is not None and task.completed_at is None:
-                    task.completed_at = datetime.now(UTC)
-
-        await self.session.commit()
-        return await self.get(post_id, identity)
-
-    async def accept_task(self, post_id: uuid.UUID, identity: Identity) -> PostDetail:
-        row = await self.posts.get_with_board(post_id)
-        if row is None:
-            raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
         post = row[0]
-        if not isinstance(identity, AuthenticatedUser):
-            raise AppException(403, code="IDENTITY_REQUIRED", detail="请先登录")
-        user = identity.user
-        if user.id not in await self._task_mentioned_user_ids(post.id):
-            raise AppException(
-                403, code="TASK_NOT_ASSIGNED", detail="只有被提及的用户可以接受任务"
-            )
-
-        task = await self.timeline.get_task(post.id)
-        if task is not None:
-            if task.assignee_id != user.id:
-                raise AppException(
-                    409, code="TASK_ALREADY_ACCEPTED", detail="任务已被其他用户接受"
-                )
-            if task.completed_at is not None:
-                raise AppException(409, code="TASK_COMPLETED", detail="任务已完成")
+        previous = post.category
+        if previous == category:
             return await self.get(post_id, identity)
-        if post.status in {"closed", "completed"}:
-            raise AppException(
-                409, code="TASK_NOT_AVAILABLE", detail="当前状态不能接受任务"
-            )
 
-        now = datetime.now(UTC)
-        previous_status = post.status
-        if post.status in {"open", "planned"}:
-            post.status = "in_progress"
-        self.timeline.add_task(
-            post_id=post.id,
-            assignee_id=user.id,
-            assignee_name=_actor_name(user),
-            accepted_at=now,
-        )
+        post.category = category
+        post.status = status_for(category, post.closed_at)
         self.timeline.add_event(
             post_id=post.id,
-            event_type="task_accepted",
-            actor_id=user.id,
-            actor_name=_actor_name(user),
-            from_status=previous_status,
-            to_status=post.status,
+            event_type="category_changed",
+            actor_id=identity.user.id,
+            actor_name=_actor_name(identity.user),
+            from_status=previous,
+            to_status=category,
         )
         await self.session.commit()
         return await self.get(post_id, identity)
 
-    async def complete_task(self, post_id: uuid.UUID, identity: Identity) -> PostDetail:
+    async def close(self, post_id: uuid.UUID, identity: Identity) -> PostDetail:
+        """作者的「不再需要了」：单向关闭，作者自己不能重开。"""
         row = await self.posts.get_with_board(post_id)
         if row is None:
             raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
-        post = row[0]
         if not isinstance(identity, AuthenticatedUser):
+            # 匿名反馈没有可验证的作者身份，匿名 cookie 不作为授权依据。
             raise AppException(403, code="IDENTITY_REQUIRED", detail="请先登录")
-        user = identity.user
-        task = await self.timeline.get_task(post.id)
-        if task is None or task.assignee_id != user.id:
+        post = row[0]
+        if post.author_id != identity.user.id:
             raise AppException(
-                403, code="TASK_NOT_ASSIGNED", detail="只有任务接受者可以完成任务"
+                403, code="CLOSE_FORBIDDEN", detail="只有作者本人可以关闭这条反馈"
             )
-        if task.completed_at is not None:
-            return await self.get(post_id, identity)
         if post.status == "closed":
-            raise AppException(409, code="TASK_CLOSED", detail="反馈已关闭")
+            raise AppException(
+                409, code="POST_ALREADY_CLOSED", detail="这条反馈已经关闭"
+            )
 
-        previous_status = post.status
-        post.status = "completed"
-        task.completed_at = datetime.now(UTC)
+        post.closed_at = datetime.now(UTC)
+        post.closed_by_id = identity.user.id
+        post.status = status_for(post.category, post.closed_at)
         self.timeline.add_event(
             post_id=post.id,
-            event_type="task_completed",
-            actor_id=user.id,
-            actor_name=_actor_name(user),
-            from_status=previous_status,
-            to_status="completed",
+            event_type="closed_by_author",
+            actor_id=identity.user.id,
+            actor_name=_actor_name(identity.user),
+        )
+        await self.session.commit()
+        return await self.get(post_id, identity)
+
+    async def reopen(self, post_id: uuid.UUID, identity: Identity) -> PostDetail:
+        """管理员撤销作者的关闭。分类是终态时 status 仍为 closed，需要同时改分类。"""
+        row = await self.posts.get_with_board(post_id)
+        if row is None:
+            raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
+        if not (isinstance(identity, AuthenticatedUser) and identity.is_admin):
+            raise AppException(403, code="REOPEN_FORBIDDEN", detail="需要管理员权限")
+        post = row[0]
+        if post.closed_at is None:
+            return await self.get(post_id, identity)
+
+        post.closed_at = None
+        post.closed_by_id = None
+        post.status = status_for(post.category, None)
+        self.timeline.add_event(
+            post_id=post.id,
+            event_type="reopened",
+            actor_id=identity.user.id,
+            actor_name=_actor_name(identity.user),
         )
         await self.session.commit()
         return await self.get(post_id, identity)

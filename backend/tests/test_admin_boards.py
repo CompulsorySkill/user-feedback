@@ -95,7 +95,7 @@ async def test_all_posts_aggregates_every_board(
 async def test_all_posts_filters_and_sort(client: AsyncClient, sqlite_conn) -> None:
     seed_two_boards(sqlite_conn)
 
-    by_status = await client.get("/api/v1/posts", params={"status": "planned"})
+    by_status = await client.get("/api/v1/posts", params={"category": "planned"})
     assert [item["title"] for item in by_status.json()["items"]] == ["已计划反馈"]
 
     by_query = await client.get("/api/v1/posts", params={"q": "公开"})

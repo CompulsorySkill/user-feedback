@@ -17,7 +17,13 @@ def to_utc(value: datetime | None) -> datetime | None:
 
 
 class UTCModel(BaseModel):
-    @field_serializer("created_at", "updated_at", "published_at", check_fields=False)
+    @field_serializer(
+        "created_at",
+        "updated_at",
+        "published_at",
+        "closed_at",
+        check_fields=False,
+    )
     def _serialize_datetimes(self, value: datetime | None) -> str | None:
         utc_value = to_utc(value)
         return utc_value.isoformat() if utc_value is not None else None

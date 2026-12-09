@@ -27,15 +27,16 @@ class UploadService:
         if identity is None:
             raise AppException(403, code="IDENTITY_REQUIRED", detail="缺少身份")
         attachment_purposes = {"changelog_attachment", "announcement_attachment"}
-        if payload.purpose in attachment_purposes and not (
+        admin_only_purposes = attachment_purposes | {"requirement_image"}
+        if payload.purpose in admin_only_purposes and not (
             isinstance(identity, AuthenticatedUser) and identity.is_admin
         ):
             raise AppException(
-                403, code="ADMIN_REQUIRED", detail="只有管理员可以上传附件"
+                403, code="ADMIN_REQUIRED", detail="只有管理员可以上传该类文件"
             )
         content_type = payload.content_type.strip().lower()
         allowed_types = PURPOSE_CONTENT_TYPES[payload.purpose]
-        # 空元组 = 任意类型（更新日志附件）。
+        # 空元组 = 任意类型（更新日志 / 公告附件）。
         if allowed_types and content_type not in allowed_types:
             raise AppException(
                 415,

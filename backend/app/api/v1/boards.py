@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request, Response
 from fastapi import status as http_status
@@ -15,15 +15,28 @@ from app.api.deps import (
 )
 from app.schemas.board import BoardSummary
 from app.schemas.common import Page
-from app.schemas.post import PostCreateRequest, PostDetail, PostStatus, PostSummary
+from app.schemas.post import PostCreateRequest, PostDetail, PostSummary
 
 router = APIRouter(prefix="/boards", tags=["boards"])
 
 LimitQuery = Annotated[int, Query(ge=1, le=100, description="每页条数")]
 CursorQuery = Annotated[str | None, Query(description="上一页返回的 next_cursor")]
 StatusQuery = Annotated[
-    list[PostStatus] | None,
-    Query(description="按状态筛选，可重复传参 status=；多个状态为 OR"),
+    list[
+        Literal[
+            "backlog",
+            "planned",
+            "started",
+            "completed",
+            "not_planned",
+            "duplicate",
+            "unclassified",
+        ]
+    ]
+    | None,
+    Query(
+        description="按分类筛选，可重复传参 category=；unclassified = 未分类；多个为 OR"
+    ),
 ]
 SortQuery = Annotated[
     str,
@@ -68,7 +81,7 @@ async def list_board_posts(
     identity: IdentityDep,
     limit: LimitQuery = 20,
     cursor: CursorQuery = None,
-    status: StatusQuery = None,
+    category: StatusQuery = None,
     sort: SortQuery = "recent",
     q: SearchQuery = None,
     tag: TagQuery = None,
@@ -79,7 +92,7 @@ async def list_board_posts(
         identity=identity,
         limit=limit,
         cursor_raw=cursor,
-        status=status,
+        categories=category,
         author=author,
         sort=sort,
         query=q,

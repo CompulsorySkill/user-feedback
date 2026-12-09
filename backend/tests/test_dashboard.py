@@ -94,7 +94,8 @@ async def test_counts_by_status_board_and_recency(
     assert response.status_code == 200
     assert response.json()["counts"] == {
         "posts": 7,
-        "unclosed": 5,
+        # `completed` 现在是终态分类 → status=closed，因此不再是「未关闭」。
+        "unclosed": 4,
         "recent": 2,
         "boards": 2,
     }
@@ -158,9 +159,9 @@ async def test_recent_window_boundary_inclusive(
     assert recent == 1
 
 
-@pytest.mark.parametrize("status", ["open", "planned", "in_progress", "completed"])
-async def test_unclosed_counts_everything_but_closed(
-    client: AsyncClient, sqlite_conn, status: str
+@pytest.mark.parametrize("category", [None, "backlog", "planned", "started"])
+async def test_unclosed_counts_everything_but_terminal(
+    client: AsyncClient, sqlite_conn, category: str | None
 ) -> None:
     board = insert_board(sqlite_conn)
     insert_post(
@@ -168,7 +169,7 @@ async def test_unclosed_counts_everything_but_closed(
         board_id=board,
         title="一条反馈",
         created_at=datetime.now(UTC) - timedelta(days=1),
-        status=status,
+        category=category,
     )
 
     counts = (await client.get("/api/v1/dashboard")).json()["counts"]

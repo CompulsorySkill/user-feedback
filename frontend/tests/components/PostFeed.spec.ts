@@ -36,6 +36,7 @@ const post: PostSummary = {
   title: '支持标签筛选',
   excerpt: '正文',
   status: 'open',
+  category: null,
   vote_count: 1,
   comment_count: 0,
   author_name: null,
@@ -77,17 +78,17 @@ describe('PostFeed tag filter', () => {
     wrapper.unmount();
   });
 
-  it('writes multiple statuses and the author into the URL', async () => {
+  it('writes multiple categories and the author into the URL', async () => {
     const wrapper = mount(PostFeed);
     await flushPromises();
 
-    // 顺序：状态、标签、用户。
+    // 顺序：分类、标签、用户。
     const [statusBox, , authorBox] = wrapper.findAllComponents(FilterCombobox);
-    statusBox.vm.$emit('update:modelValue', ['open', 'planned']);
+    statusBox.vm.$emit('update:modelValue', ['planned', 'duplicate']);
     authorBox.vm.$emit('update:modelValue', ['林小满']);
 
     expect(mocks.replace).toHaveBeenLastCalledWith({
-      query: { status: ['open', 'planned'], author: '林小满' },
+      query: { category: ['planned', 'duplicate'], author: '林小满' },
     });
     wrapper.unmount();
   });

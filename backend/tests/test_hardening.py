@@ -301,22 +301,21 @@ async def test_rich_text_rejects_mention_without_label(
 # --------------------------------------------------------------------------- #
 
 
-async def test_admin_can_reopen_closed_post(
+async def test_admin_can_reopen_author_closed_post(
     client: AsyncClient, sqlite_conn, sso_env
 ) -> None:
+    """重新打开只撤销作者的关闭；终态分类需要管理员另行改分类。"""
     board_id = insert_board(sqlite_conn)
     post_id = insert_post(
         sqlite_conn,
         board_id=board_id,
-        title="已关闭待重开",
+        title="作者已关闭待重开",
         created_at=BASE,
-        status="closed",
+        closed_at=BASE,
     )
     await _login_admin(client)
 
-    response = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "open"}
-    )
+    response = await client.post(f"/api/v1/posts/{post_id}/reopen")
 
     assert response.status_code == 200
     assert response.json()["status"] == "open"

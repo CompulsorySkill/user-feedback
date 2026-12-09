@@ -31,13 +31,16 @@ from app.models import (
     Comment,
     Post,
     PostMention,
+    PostRequirement,
     PostTag,
-    PostTask,
     PostTimelineEvent,
+    Requirement,
+    RequirementAssignee,
     Tag,
     Upload,
     User,
 )
+from app.models.post import status_for
 from app.services.rich_text import mentioned_user_ids
 from scripts import bootstrap_storage
 
@@ -321,12 +324,12 @@ USERS = [
     {"email": "zhouyuan@example.com", "display_name": "周予安", "role": "admin"},
 ]
 
-# (board_slug, title, status, author_index|None, votes, comments, hours_ago, 简介, 富文本节点)
+# (board_slug, title, category, author_index|None, votes, comments, hours_ago, 简介, 富文本节点)
 POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "希望支持按标签筛选反馈",
-        "status": "open",
+        "category": None,
         "author": 0,
         "votes": 42,
         "comments": 6,
@@ -350,7 +353,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "bugs",
         "title": "移动端上传图片时偶发失败",
-        "status": "in_progress",
+        "category": "started",
         "author": 1,
         "votes": 28,
         "comments": 9,
@@ -376,7 +379,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "增加反馈的导出能力（CSV / Markdown）",
-        "status": "in_progress",
+        "category": "started",
         "author": 2,
         "votes": 23,
         "comments": 3,
@@ -401,7 +404,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "更新日志支持定时发布",
-        "status": "completed",
+        "category": "completed",
         "author": 0,
         "votes": 19,
         "comments": 4,
@@ -420,7 +423,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "匿名用户绑定邮箱后保留历史",
-        "status": "open",
+        "category": None,
         "author": None,
         "votes": 17,
         "comments": 2,
@@ -436,7 +439,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "评论支持 Markdown 快捷输入",
-        "status": "open",
+        "category": None,
         "author": 1,
         "votes": 15,
         "comments": 5,
@@ -452,7 +455,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "看板支持自定义排序",
-        "status": "open",
+        "category": None,
         "author": 2,
         "votes": 12,
         "comments": 1,
@@ -463,7 +466,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "bugs",
         "title": "反馈详情页首次加载较慢",
-        "status": "planned",
+        "category": "planned",
         "author": None,
         "votes": 11,
         "comments": 7,
@@ -477,7 +480,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "支持把反馈标记为「重复」",
-        "status": "closed",
+        "category": "not_planned",
         "author": 0,
         "votes": 9,
         "comments": 2,
@@ -488,7 +491,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "增加深色模式跟随系统",
-        "status": "completed",
+        "category": "completed",
         "author": 1,
         "votes": 31,
         "comments": 8,
@@ -501,7 +504,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "希望提供 API Token 供内部系统写入",
-        "status": "open",
+        "category": None,
         "author": 2,
         "votes": 8,
         "comments": 3,
@@ -515,7 +518,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "富文本粘贴图片直接上传",
-        "status": "in_progress",
+        "category": "started",
         "author": None,
         "votes": 26,
         "comments": 4,
@@ -529,7 +532,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "bugs",
         "title": "投票后无法取消",
-        "status": "completed",
+        "category": "completed",
         "author": 0,
         "votes": 21,
         "comments": 5,
@@ -540,7 +543,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "bugs",
         "title": "视频在部分安卓机型无法播放",
-        "status": "open",
+        "category": None,
         "author": 1,
         "votes": 14,
         "comments": 6,
@@ -553,7 +556,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "improvements",
         "title": "希望支持批量归档已完成的反馈",
-        "status": "in_progress",
+        "category": "started",
         "author": 2,
         "votes": 18,
         "comments": 3,
@@ -564,7 +567,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "improvements",
         "title": "希望增加键盘快捷键",
-        "status": "open",
+        "category": None,
         "author": None,
         "votes": 7,
         "comments": 1,
@@ -575,7 +578,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "bugs",
         "title": "导航在窄屏下换行异常",
-        "status": "planned",
+        "category": "planned",
         "author": 1,
         "votes": 6,
         "comments": 2,
@@ -586,7 +589,7 @@ POSTS: list[dict[str, Any]] = [
     {
         "board": "product",
         "title": "支持导出更新日志为 RSS",
-        "status": "open",
+        "category": None,
         "author": 2,
         "votes": 5,
         "comments": 0,
@@ -824,7 +827,9 @@ async def seed(reset: bool) -> None:
             await session.execute(delete(ChangelogEntry))
             await session.execute(delete(Comment))
             await session.execute(delete(PostTimelineEvent))
-            await session.execute(delete(PostTask))
+            await session.execute(delete(PostRequirement))
+            await session.execute(delete(RequirementAssignee))
+            await session.execute(delete(Requirement))
             await session.execute(delete(PostMention))
             await session.execute(delete(Post))
             await session.execute(delete(Board))
@@ -887,7 +892,8 @@ async def seed(reset: bool) -> None:
                 title=item["title"],
                 content=content,
                 excerpt=item["lead"][:200],
-                status=item["status"],
+                category=item["category"],
+                status=status_for(item["category"], None),
                 author_id=author.id if author else None,
                 anonymous_token=None if author else f"seed-anon-{index:02d}",
                 anonymous_name=anonymous_name,
@@ -913,95 +919,63 @@ async def seed(reset: bool) -> None:
                     event_type="created",
                     actor_id=author.id if author else None,
                     actor_name=actor_name,
-                    to_status="open",
+                    to_status=None,
                     created_at=created_at,
                 )
             )
-            if index == 2:
-                # 导出需求：已计划 -> 周予安接受任务 -> 进行中，供前端演示。
+            if index in (2, 3):
+                # 演示：把“导出”相关的反馈提取成需求项并发布到路线图。
+                # index 2 = 进行中（单品指派），index 3 = 已完成。
                 planned_at = NOW - timedelta(hours=25, minutes=30)
-                accepted_at = NOW - timedelta(hours=22)
+                started_at = NOW - timedelta(hours=22)
+                completed_at = NOW - timedelta(hours=20) if index == 3 else None
+                owner = users[3]
+                owner_name = owner.display_name or owner.email
+                requirement = Requirement(
+                    title=("支持导出 CSV" if index == 2 else "支持定时发布"),
+                    content=build_rich_post(
+                        [paragraph(item["lead"]), *item["body"]], media
+                    ),
+                    status="completed" if completed_at else "started",
+                    priority="high" if index == 2 else "medium",
+                    is_public=True,
+                    started_at=started_at,
+                    completed_at=completed_at,
+                    completed_by_id=owner.id if completed_at else None,
+                    completed_by_name=owner_name if completed_at else None,
+                    created_at=planned_at,
+                    updated_at=completed_at or started_at,
+                )
+                session.add(requirement)
+                await session.flush()
                 session.add(
-                    PostTimelineEvent(
-                        post_id=post.id,
-                        event_type="status_changed",
-                        actor_id=users[0].id,
-                        actor_name=users[0].display_name or users[0].email,
-                        from_status="open",
-                        to_status="planned",
-                        created_at=planned_at,
-                    )
+                    PostRequirement(post_id=post.id, requirement_id=requirement.id)
                 )
                 session.add(
-                    PostTask(
-                        post_id=post.id,
-                        assignee_id=users[3].id,
-                        assignee_name=users[3].display_name or users[3].email,
-                        accepted_at=accepted_at,
-                        created_at=accepted_at,
-                        updated_at=accepted_at,
+                    RequirementAssignee(
+                        requirement_id=requirement.id,
+                        user_id=owner.id,
+                        name=owner_name,
                     )
                 )
-                session.add(
-                    PostTimelineEvent(
-                        post_id=post.id,
-                        event_type="task_accepted",
-                        actor_id=users[3].id,
-                        actor_name=users[3].display_name or users[3].email,
-                        from_status="planned",
-                        to_status="in_progress",
-                        created_at=accepted_at,
+                timeline = [
+                    ("open", "planned", planned_at, users[0]),
+                    ("planned", "started", started_at, owner),
+                ]
+                if completed_at is not None:
+                    timeline.append(("started", "completed", completed_at, owner))
+                for from_category, to_category, at, actor in timeline:
+                    session.add(
+                        PostTimelineEvent(
+                            post_id=post.id,
+                            event_type="category_changed",
+                            actor_id=actor.id,
+                            actor_name=actor.display_name or actor.email,
+                            from_status=from_category,
+                            to_status=to_category,
+                            created_at=at,
+                        )
                     )
-                )
-            elif index == 3:
-                # 定时发布：完整时间线（提出 -> 已计划 -> 进行中 -> 已完成）。
-                planned_at = NOW - timedelta(hours=46)
-                accepted_at = NOW - timedelta(hours=40)
-                completed_at = NOW - timedelta(hours=20)
-                session.add(
-                    PostTimelineEvent(
-                        post_id=post.id,
-                        event_type="status_changed",
-                        actor_id=users[0].id,
-                        actor_name=users[0].display_name or users[0].email,
-                        from_status="open",
-                        to_status="planned",
-                        created_at=planned_at,
-                    )
-                )
-                session.add(
-                    PostTask(
-                        post_id=post.id,
-                        assignee_id=users[3].id,
-                        assignee_name=users[3].display_name or users[3].email,
-                        accepted_at=accepted_at,
-                        completed_at=completed_at,
-                        created_at=accepted_at,
-                        updated_at=completed_at,
-                    )
-                )
-                session.add(
-                    PostTimelineEvent(
-                        post_id=post.id,
-                        event_type="task_accepted",
-                        actor_id=users[3].id,
-                        actor_name=users[3].display_name or users[3].email,
-                        from_status="planned",
-                        to_status="in_progress",
-                        created_at=accepted_at,
-                    )
-                )
-                session.add(
-                    PostTimelineEvent(
-                        post_id=post.id,
-                        event_type="task_completed",
-                        actor_id=users[3].id,
-                        actor_name=users[3].display_name or users[3].email,
-                        from_status="in_progress",
-                        to_status="completed",
-                        created_at=completed_at,
-                    )
-                )
             for tag_name in POST_TAGS.get(item["board"], []):
                 session.add(PostTag(post_id=post.id, tag_id=tag_ids[tag_name]))
 
@@ -1075,6 +1049,10 @@ async def seed(reset: bool) -> None:
             session.add(announcement)
             await session.flush()
             for index in item["attachments"]:
+                # RustFS 不可用时 ensure_demo_attachments() 返回空列表，这里整段跳过，
+                # 不要让种子数据因为附件不可用而失败。
+                if index >= len(attachment_files):
+                    continue
                 attachment = attachment_files[index]
                 session.add(
                     Upload(

@@ -61,9 +61,31 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
-      path: '/admin/tasks',
-      name: 'admin-tasks',
-      component: () => import('@/views/AdminTasksView.vue'),
+      path: '/roadmap',
+      name: 'roadmap',
+      component: () => import('@/views/RoadmapView.vue'),
+    },
+    {
+      path: '/roadmap/:id',
+      name: 'roadmap-detail',
+      component: () => import('@/views/RoadmapDetailView.vue'),
+    },
+    {
+      path: '/admin/roadmap',
+      name: 'admin-roadmap',
+      component: () => import('@/views/AdminRoadmapView.vue'),
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/roadmap/new',
+      name: 'admin-roadmap-new',
+      component: () => import('@/views/AdminRoadmapEditView.vue'),
+      meta: { requiresAdmin: true },
+    },
+    {
+      path: '/admin/roadmap/:id',
+      name: 'admin-roadmap-edit',
+      component: () => import('@/views/AdminRoadmapEditView.vue'),
       meta: { requiresAdmin: true },
     },
     {

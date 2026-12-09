@@ -1,4 +1,4 @@
-"""反馈列表筛选契约：多状态（OR）、作者筛选与作者候选。"""
+"""反馈列表筛选契约：多分类（OR）、作者筛选与作者候选。"""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ async def test_status_filter_accepts_multiple_values(
     _seed(sqlite_conn)
 
     response = await client.get(
-        "/api/v1/posts", params=[("status", "open"), ("status", "planned")]
+        "/api/v1/posts", params=[("category", "unclassified"), ("category", "planned")]
     )
 
     assert response.status_code == 200
@@ -66,7 +66,7 @@ async def test_status_filter_rejects_unknown_value(
 ) -> None:
     _seed(sqlite_conn)
 
-    response = await client.get("/api/v1/posts?status=done")
+    response = await client.get("/api/v1/posts?category=done")
 
     assert response.status_code == 422
 
@@ -120,7 +120,11 @@ async def test_board_posts_support_status_and_author(
 
     response = await client.get(
         "/api/v1/boards/product/posts",
-        params=[("status", "planned"), ("status", "closed"), ("author", "Bob")],
+        params=[
+            ("category", "planned"),
+            ("category", "not_planned"),
+            ("author", "Bob"),
+        ],
     )
 
     assert [item["title"] for item in response.json()["items"]] == ["closed-b"]

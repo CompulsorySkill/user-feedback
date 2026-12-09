@@ -4,7 +4,7 @@ import { RouterLink } from 'vue-router';
 
 import type { PostSummary } from '@/api/types';
 import AuthorTag from '@/components/AuthorTag.vue';
-import StatusBadge from '@/components/StatusBadge.vue';
+import CategoryBadge from '@/components/CategoryBadge.vue';
 import TagList from '@/components/TagList.vue';
 import VoteButton from '@/components/VoteButton.vue';
 import { formatDateTime, formatRelative } from '@/utils/date';
@@ -28,7 +28,7 @@ withDefaults(defineProps<{ post: PostSummary; showBoard?: boolean; compact?: boo
          摘要、标签、作者、投票都留给反馈列表页。样式走 Tailwind 而非旧 .post-card，
          因为 style.css 里的旧类未进 @layer，会盖掉工具类。 -->
     <template v-if="compact">
-      <StatusBadge :status="post.status" />
+      <CategoryBadge :category="post.category" />
       <RouterLink
         data-slot="compact-post-title"
         :to="`/post/${post.id}`"
@@ -58,7 +58,7 @@ withDefaults(defineProps<{ post: PostSummary; showBoard?: boolean; compact?: boo
 
     <template v-else>
       <div class="post-card-head">
-        <StatusBadge :status="post.status" />
+        <CategoryBadge :category="post.category" />
         <RouterLink
           v-if="showBoard"
           :to="`/b/${post.board_slug}`"

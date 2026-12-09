@@ -31,7 +31,7 @@ import { imageFilesFromClipboard } from '@/utils/clipboard';
 
 const props = withDefaults(
   defineProps<{
-    scope?: 'post' | 'comment' | 'changelog' | 'announcement';
+    scope?: 'post' | 'comment' | 'changelog' | 'announcement' | 'requirement';
     initialContent?: JSONContent | null;
     placeholder?: string;
     ariaLabel?: string;
@@ -52,7 +52,8 @@ type MediaPurpose =
   | 'changelog_image'
   | 'changelog_video'
   | 'announcement_image'
-  | 'announcement_video';
+  | 'announcement_video'
+  | 'requirement_image';
 
 const emit = defineEmits<{
   'update:json': [value: JSONContent];
@@ -262,7 +263,9 @@ defineExpose({
       >
         <IconPhoto :size="16" :stroke-width="2" />
       </button>
+      <!-- 需求项正文只允许图片（purpose=requirement_image），因此不提供视频入口。 -->
       <button
+        v-if="scope !== 'requirement'"
         type="button"
         class="tool-button"
         title="插入视频（MP4，≤100MB）"

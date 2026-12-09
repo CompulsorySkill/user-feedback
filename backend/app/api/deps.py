@@ -26,12 +26,12 @@ from app.repositories.comments import CommentRepository
 from app.repositories.post_mentions import PostMentionRepository
 from app.repositories.post_timeline import PostTimelineRepository
 from app.repositories.posts import PostRepository
+from app.repositories.requirements import RequirementRepository
 from app.repositories.stats import StatsRepository
 from app.repositories.tags import TagRepository
 from app.repositories.uploads import UploadRepository
 from app.repositories.users import UserRepository
 from app.repositories.votes import VoteRepository
-from app.services.admin_tasks import AdminTaskService
 from app.services.announcements import AnnouncementService
 from app.services.audit import AuditService
 from app.services.boards import BoardService
@@ -40,6 +40,7 @@ from app.services.comments import CommentService
 from app.services.dashboard import DashboardService
 from app.services.mentions import MentionService
 from app.services.posts import PostService
+from app.services.requirements import RequirementService
 from app.services.stats import StatsService
 from app.services.tags import TagService
 from app.services.upload_cleanup import UploadCleanupService
@@ -86,6 +87,10 @@ def get_post_mention_repository(session: SessionDep) -> PostMentionRepository:
     return PostMentionRepository(session)
 
 
+def get_requirement_repository(session: SessionDep) -> RequirementRepository:
+    return RequirementRepository(session)
+
+
 def get_tag_repository(session: SessionDep) -> TagRepository:
     return TagRepository(session)
 
@@ -112,6 +117,9 @@ PostTimelineRepoDep = Annotated[
 ]
 PostMentionRepoDep = Annotated[
     PostMentionRepository, Depends(get_post_mention_repository)
+]
+RequirementRepoDep = Annotated[
+    RequirementRepository, Depends(get_requirement_repository)
 ]
 TagRepoDep = Annotated[TagRepository, Depends(get_tag_repository)]
 AuditRepoDep = Annotated[AuditRepository, Depends(get_audit_repository)]
@@ -228,9 +236,19 @@ def get_post_service(
     comments: CommentRepoDep,
     users: UserRepoDep,
     mentions: MentionServiceDep,
+    requirements: RequirementServiceDep,
 ) -> PostService:
     return PostService(
-        session, posts, boards, uploads, tags, timeline, comments, users, mentions
+        session,
+        posts,
+        boards,
+        uploads,
+        tags,
+        timeline,
+        comments,
+        users,
+        mentions,
+        requirements,
     )
 
 
@@ -288,8 +306,13 @@ def get_comment_service(
     return CommentService(session, posts, comments, uploads, mentions)
 
 
-def get_admin_task_service(mentions: PostMentionRepoDep) -> AdminTaskService:
-    return AdminTaskService(mentions)
+def get_requirement_service(
+    session: SessionDep,
+    requirements: RequirementRepoDep,
+    users: UserRepoDep,
+    uploads: UploadRepoDep,
+) -> RequirementService:
+    return RequirementService(session, requirements, users, uploads)
 
 
 BoardServiceDep = Annotated[BoardService, Depends(get_board_service)]
@@ -309,4 +332,4 @@ VoteServiceDep = Annotated[VoteService, Depends(get_vote_service)]
 CommentServiceDep = Annotated[CommentService, Depends(get_comment_service)]
 DashboardServiceDep = Annotated[DashboardService, Depends(get_dashboard_service)]
 MentionServiceDep = Annotated[MentionService, Depends(get_mention_service)]
-AdminTaskServiceDep = Annotated[AdminTaskService, Depends(get_admin_task_service)]
+RequirementServiceDep = Annotated[RequirementService, Depends(get_requirement_service)]

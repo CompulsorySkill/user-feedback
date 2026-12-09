@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from collections.abc import AsyncIterator, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -184,28 +185,49 @@ def insert_post(
     created_at: datetime,
     content: dict | None = None,
     excerpt: str = "",
-    status: str = "open",
+    category: str | None = None,
+    closed_at: datetime | None = None,
+    status: str | None = None,
     author_id: int | None = None,
     anonymous_name: str | None = None,
     vote_count: int = 0,
     comment_count: int = 0,
 ) -> str:
+    """插入一条反馈；推荐传 ``category``（``status`` 由它派生）。
+
+    ``status`` 仅为兼容旧五态夹具保留，按迁移表译成 category：
+    open -> NULL、planned -> planned、in_progress -> started、
+    completed -> completed、closed -> not_planned。
+    """
     import json
     import uuid
+
+    from app.models.post import status_for
+
+    if status is not None:  # 旧夹具语法
+        category = {
+            "open": None,
+            "planned": "planned",
+            "in_progress": "started",
+            "completed": "completed",
+            "closed": "not_planned",
+        }[status]
 
     post_id = uuid.uuid4()
     stamp = sqlite_timestamp(created_at)
     conn.execute(
-        "INSERT INTO posts (id, board_id, title, content, excerpt, status,"
-        " author_id, anonymous_name, vote_count, comment_count, created_at,"
-        " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO posts (id, board_id, title, content, excerpt, status, category,"
+        " closed_at, author_id, anonymous_name, vote_count, comment_count, created_at,"
+        " updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             post_id.hex,
             board_id,
             title,
             json.dumps(content or {"type": "doc", "content": []}),
             excerpt,
-            status,
+            status_for(category, closed_at),
+            category,
+            None if closed_at is None else sqlite_timestamp(closed_at),
             author_id,
             anonymous_name,
             vote_count,
@@ -375,29 +397,61 @@ def insert_vote(
     conn.commit()
 
 
-def insert_task(
+def insert_requirement(
     conn: sqlite3.Connection,
     *,
-    post_id: str,
-    assignee_id: int | None,
-    assignee_name: str,
-    accepted_at: datetime,
+    title: str,
+    status: str = "planned",
+    priority: str = "medium",
+    is_public: bool = False,
+    created_at: datetime | None = None,
+    started_at: datetime | None = None,
     completed_at: datetime | None = None,
-) -> None:
-    stamp = sqlite_timestamp(accepted_at)
+    completed_by_id: int | None = None,
+    completed_by_name: str | None = None,
+) -> str:
+    requirement_id = uuid.uuid4().hex
+    now = sqlite_timestamp(created_at or datetime.now(UTC))
     conn.execute(
-        "INSERT INTO post_tasks (post_id, assignee_id, assignee_name,"
-        " accepted_at, completed_at, created_at, updated_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO requirements (id, title, status, priority, is_public,"
+        " created_at, updated_at, started_at, completed_at, completed_by_id,"
+        " completed_by_name)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            post_id,
-            assignee_id,
-            assignee_name,
-            stamp,
+            requirement_id,
+            title,
+            status,
+            priority,
+            1 if is_public else 0,
+            now,
+            now,
+            None if started_at is None else sqlite_timestamp(started_at),
             None if completed_at is None else sqlite_timestamp(completed_at),
-            stamp,
-            stamp,
+            completed_by_id,
+            completed_by_name,
         ),
+    )
+    conn.commit()
+    return requirement_id
+
+
+def link_requirement(
+    conn: sqlite3.Connection, *, post_id: str, requirement_id: str
+) -> None:
+    conn.execute(
+        "INSERT INTO post_requirements (post_id, requirement_id) VALUES (?, ?)",
+        (post_id, requirement_id),
+    )
+    conn.commit()
+
+
+def insert_requirement_assignee(
+    conn: sqlite3.Connection, *, requirement_id: str, user_id: int, name: str
+) -> None:
+    conn.execute(
+        "INSERT INTO requirement_assignees (requirement_id, user_id, name)"
+        " VALUES (?, ?, ?)",
+        (requirement_id, user_id, name),
     )
     conn.commit()
 

@@ -120,17 +120,16 @@ async def test_audit_log_records_status_change(
     await login(client)
 
     response = await client.patch(
-        f"/api/v1/posts/{post_id}/status", json={"status": "planned"}
+        f"/api/v1/posts/{post_id}/category", json={"category": "planned"}
     )
     assert response.status_code == 200
 
     logs = await client.get(
-        "/api/v1/admin/audit-logs", params={"action": "post.status"}
+        "/api/v1/admin/audit-logs", params={"action": "post.category"}
     )
     item = logs.json()["items"][0]
     assert item["target_id"] == str(uuid.UUID(post_id))
-    assert item["detail"]["status"] == "planned"
-    assert item["detail"]["by_admin"] is True
+    assert item["detail"]["category"] == "planned"
 
 
 async def test_admin_upload_cleanup_endpoint(client: AsyncClient, sqlite_conn) -> None:

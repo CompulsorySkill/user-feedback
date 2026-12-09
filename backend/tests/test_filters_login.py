@@ -111,13 +111,13 @@ async def test_status_filter(client: AsyncClient, sqlite_conn) -> None:
         )
 
     response = await client.get(
-        "/api/v1/boards/product/posts", params={"status": "planned"}
+        "/api/v1/boards/product/posts", params={"category": "planned"}
     )
     assert response.status_code == 200
     assert [item["title"] for item in response.json()["items"]] == ["planned-1"]
 
     closed = await client.get(
-        "/api/v1/boards/product/posts", params={"status": "closed"}
+        "/api/v1/boards/product/posts", params={"category": "not_planned"}
     )
     assert [item["title"] for item in closed.json()["items"]] == ["closed-3"]
 
@@ -128,7 +128,7 @@ async def test_invalid_status_and_sort_rejected(
     insert_board(sqlite_conn)
 
     bad_status = await client.get(
-        "/api/v1/boards/product/posts", params={"status": "done"}
+        "/api/v1/boards/product/posts", params={"category": "done"}
     )
     bad_sort = await client.get(
         "/api/v1/boards/product/posts", params={"sort": "popular"}
@@ -188,7 +188,7 @@ async def test_search_combines_status_filter(client: AsyncClient, sqlite_conn) -
 
     response = await client.get(
         "/api/v1/boards/product/posts",
-        params={"q": "搜索", "status": "closed"},
+        params={"q": "搜索", "category": "not_planned"},
     )
 
     assert [item["status"] for item in response.json()["items"]] == ["closed"]
