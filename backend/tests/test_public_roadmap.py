@@ -2,22 +2,48 @@
 
 from __future__ import annotations
 
+import time
 from datetime import datetime, timedelta
 
+import jwt
 import pytest
 from httpx import AsyncClient
 
 from app.core.config import settings
 from tests.conftest import (
+    TEST_SSO_SECRET,
     insert_board,
     insert_post,
     insert_requirement,
+    insert_requirement_assignee,
     insert_user,
     link_requirement,
 )
 
 BASE = datetime(2026, 4, 1, 12, 0, 0)
-PUBLIC_FIELDS = {"id", "title", "status", "priority", "updated_at"}
+PUBLIC_FIELDS = {
+    "id",
+    "title",
+    "status",
+    "priority",
+    "assignees",
+    "assigned_to_me",
+    "updated_at",
+}
+
+
+def sso_token(email: str) -> str:
+    payload = {"email": email, "exp": int(time.time()) + 300}
+    return jwt.encode(payload, TEST_SSO_SECRET, algorithm="HS256")
+
+
+async def login(client: AsyncClient, email: str) -> None:
+    response = await client.get(
+        "/api/sso/jwt",
+        params={"token": sso_token(email), "return_to": "/"},
+        follow_redirects=False,
+    )
+    assert response.status_code in {302, 303}
 
 
 @pytest.fixture(autouse=True)
@@ -132,6 +158,7 @@ async def test_related_posts_filtered_by_board_visibility(
         "post_id",
         "title",
         "board_slug",
+        "board_name",
         "category",
         "status",
     }
@@ -201,7 +228,58 @@ async def test_requirement_content_is_rendered_as_is(
     body = (await client.get(f"/api/v1/roadmap/{requirement}")).json()
 
     assert body["content"] == content
-    # updated_at 是公开字段，但绝不能出现作者 / 指派人 / 计数。
-    assert "assignees" not in body
+    # 公开字段到此为止：没有计数，也不暴露 is_public 开关本身。
     assert "post_count" not in body
     assert "is_public" not in body
+
+
+async def test_public_items_expose_assignee_names_without_email(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    """卡片带上指派人，但只给展示名：邮箱回落到 @ 前的部分。"""
+    insert_user(sqlite_conn, email="chenyi@example.com", display_name="陈亦")
+    insert_user(sqlite_conn, email="nobody@example.com")
+    requirement = insert_requirement(
+        sqlite_conn, title="在做", status="started", is_public=True
+    )
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=requirement, user_id=1, name="陈亦"
+    )
+    insert_requirement_assignee(
+        sqlite_conn, requirement_id=requirement, user_id=2, name="nobody@example.com"
+    )
+
+    body = (await client.get("/api/v1/roadmap")).json()
+    detail = (await client.get(f"/api/v1/roadmap/{requirement}")).json()
+
+    assert body["started"][0]["assignees"] == ["陈亦", "nobody"]
+    assert detail["assignees"] == ["陈亦", "nobody"]
+    assert "@" not in str(detail["assignees"])
+    # 指派人只给名字，不带 id。
+    assert set(body["started"][0]) == PUBLIC_FIELDS
+
+
+async def test_assigned_to_me_only_set_for_the_claiming_admin(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    """管理员在公开页直接操作要能分清「我的」：匿名看到 false，认领人看到 true。"""
+    insert_user(sqlite_conn, email="admin@example.com", role="admin")
+    requirement = insert_requirement(
+        sqlite_conn, title="在做", status="started", is_public=True
+    )
+
+    anonymous = (await client.get(f"/api/v1/roadmap/{requirement}")).json()
+    assert anonymous["assigned_to_me"] is False
+
+    await login(client, "admin@example.com")
+    claimed = await client.post(f"/api/v1/admin/requirements/{requirement}/claim")
+    assert claimed.status_code == 200
+
+    detail = (await client.get(f"/api/v1/roadmap/{requirement}")).json()
+    listed = (await client.get("/api/v1/roadmap")).json()
+    assert detail["assigned_to_me"] is True
+    assert listed["started"][0]["assigned_to_me"] is True
+
+    await client.delete(f"/api/v1/admin/requirements/{requirement}/claim")
+    after = (await client.get(f"/api/v1/roadmap/{requirement}")).json()
+    assert after["assigned_to_me"] is False

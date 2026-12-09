@@ -10,9 +10,14 @@ const mocks = vi.hoisted(() => ({
   claimRequirement: vi.fn(),
   unclaimRequirement: vi.fn(),
   deleteRequirement: vi.fn(),
+  push: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
   confirm: vi.fn(async () => true),
-  route: { query: {} } as { query: Record<string, string> },
+  route: { name: 'admin-roadmap', params: {}, query: {} } as {
+    name: string;
+    params: Record<string, string>;
+    query: Record<string, string>;
+  },
 }));
 
 vi.mock('@/api/requirements', () => ({
@@ -25,11 +30,15 @@ vi.mock('@/api/users', () => ({ listAdminUsers: mocks.listAdminUsers }));
 vi.mock('@/composables/useConfirm', () => ({ useConfirm: () => mocks.confirm }));
 vi.mock('vue-router', async () => {
   const { reactive } = await import('vue');
-  const route = reactive<{ query: Record<string, string> }>({ query: {} });
+  const route = reactive<{
+    name: string;
+    params: Record<string, string>;
+    query: Record<string, string>;
+  }>({ name: 'admin-roadmap', params: {}, query: {} });
   mocks.route = route;
   return {
     useRoute: () => route,
-    useRouter: () => ({ replace: mocks.replace }),
+    useRouter: () => ({ push: mocks.push, replace: mocks.replace }),
     RouterLink: { props: ['to'], template: '<a :data-to="to"><slot /></a>' },
   };
 });
@@ -93,7 +102,10 @@ describe('AdminRoadmapView', () => {
     mocks.unclaimRequirement.mockReset();
     mocks.deleteRequirement.mockReset();
     mocks.replace.mockClear();
+    mocks.push.mockClear();
     mocks.confirm.mockClear();
+    mocks.route.name = 'admin-roadmap';
+    mocks.route.params = {};
     mocks.route.query = {};
     mocks.listAdminUsers.mockResolvedValue({ items: [admin(1)], next_cursor: null });
   });
@@ -108,12 +120,13 @@ describe('AdminRoadmapView', () => {
     expect(mocks.listRequirements).toHaveBeenCalledTimes(1);
     expect(mocks.listRequirements.mock.calls[0][0]).toMatchObject({
       limit: 30,
-      status: null,
       priority: null,
       assignee: 'any',
       isPublic: null,
       q: null,
     });
+    // 三栏本来就是按状态分的，再给一个状态筛选只会让人以为列表被截断了。
+    expect(wrapper.find('[aria-label="按状态筛选"]').exists()).toBe(false);
     expect(wrapper.findAll('[data-requirement-card]')).toHaveLength(2);
     expect(wrapper.find('[data-requirement-board]').exists()).toBe(true);
     expect(wrapper.text()).toContain('进行中 · 1');
@@ -214,5 +227,32 @@ describe('AdminRoadmapView', () => {
 
     expect(wrapper.find('[data-empty-requirements]').exists()).toBe(true);
     expect(wrapper.text()).toContain('还没有需求项');
+  });
+
+  it('点卡片的编辑按钮跳编辑路由，由弹窗接管', async () => {
+    mocks.listRequirements.mockResolvedValue(page([requirement()]));
+
+    const wrapper = await mountView();
+    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑');
+    expect(edit).toBeDefined();
+
+    await edit?.trigger('click');
+
+    expect(mocks.push).toHaveBeenCalledWith({
+      name: 'admin-roadmap-edit',
+      params: { id: 'req-1' },
+    });
+  });
+
+  it('新建按钮跳新建路由，路由命中时打开弹窗', async () => {
+    mocks.listRequirements.mockResolvedValue(page([requirement()]));
+
+    const wrapper = await mountView();
+    // 未命中新建 / 编辑路由时弹窗不渲染内容。
+    expect(wrapper.find('[aria-label="需求项状态"]').exists()).toBe(false);
+
+    const create = wrapper.findAll('button').find((button) => button.text().includes('新建需求项'));
+    await create?.trigger('click');
+    expect(mocks.push).toHaveBeenCalledWith({ name: 'admin-roadmap-new', query: {} });
   });
 });

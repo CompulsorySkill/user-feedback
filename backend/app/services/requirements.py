@@ -89,22 +89,35 @@ def _summary(
     )
 
 
-def _post_ref(post: Post, slug: str) -> RequirementPostRef:
+def _post_ref(post: Post, slug: str, name: str) -> RequirementPostRef:
     return RequirementPostRef(
         post_id=post.id,
         title=post.title,
         board_slug=slug,
+        board_name=name,
         category=cast(PostCategory, post.category),
         status=cast(PostStatus, post.status),
     )
 
 
-def _roadmap_item(requirement: Requirement) -> RoadmapItem:
+def _public_name(name: str) -> str:
+    """公开页只给展示名的安全子集：显示名没填时回落到邮箱，那就只留 @ 前的部分。"""
+    local, at, _domain = name.partition("@")
+    return local if at else name
+
+
+def _roadmap_item(
+    requirement: Requirement,
+    assignee_names: list[str] | None = None,
+    assigned_to_me: bool = False,
+) -> RoadmapItem:
     return RoadmapItem(
         id=requirement.id,
         title=requirement.title,
         status=cast(RequirementStatus, requirement.status),
         priority=cast(RequirementPriority, requirement.priority),
+        assignees=[_public_name(name) for name in assignee_names or []],
+        assigned_to_me=assigned_to_me,
         updated_at=requirement.updated_at,
     )
 
@@ -184,10 +197,10 @@ class RequirementService:
         post_map = await self.requirements.posts_for([requirement.id])
         posts = [
             RequirementLinkedPost(
-                **_post_ref(post, slug).model_dump(),
+                **_post_ref(post, slug, name).model_dump(),
                 created_at=post.created_at,
             )
-            for post, slug in post_map.get(requirement.id, [])
+            for post, slug, name in post_map.get(requirement.id, [])
         ]
         summary = _summary(
             requirement,
@@ -329,7 +342,10 @@ class RequirementService:
     # ------------------------------------------------------------------ #
 
     async def roadmap(
-        self, *, completed_cursor_raw: str | None = None
+        self,
+        *,
+        identity: Identity = None,
+        completed_cursor_raw: str | None = None,
     ) -> RoadmapResponse:
         planned = await self.requirements.list_public_column(
             status="planned", limit=ROADMAP_COLUMN_LIMIT
@@ -344,10 +360,26 @@ class RequirementService:
         has_more = len(completed) > ROADMAP_COMPLETED_LIMIT
         completed = completed[:ROADMAP_COMPLETED_LIMIT]
         last = completed[-1] if completed else None
+        # 一次批量取三栏的指派人，避免每张卡片各查一次。
+        assignee_map = await self.requirements.assignees_for(
+            [item.id for item in [*planned, *started, *completed]]
+        )
+        me = identity.user.id if isinstance(identity, AuthenticatedUser) else None
+
+        def names(requirement: Requirement) -> list[str]:
+            return [row.name for row in assignee_map.get(requirement.id, [])]
+
+        def mine(requirement: Requirement) -> bool:
+            rows = assignee_map.get(requirement.id, [])
+            return me is not None and any(row.user_id == me for row in rows)
+
+        def item(requirement: Requirement) -> RoadmapItem:
+            return _roadmap_item(requirement, names(requirement), mine(requirement))
+
         return RoadmapResponse(
-            planned=[_roadmap_item(item) for item in planned],
-            started=[_roadmap_item(item) for item in started],
-            completed=[_roadmap_item(item) for item in completed],
+            planned=[item(row) for row in planned],
+            started=[item(row) for row in started],
+            completed=[item(row) for row in completed],
             completed_next_cursor=(
                 encode_cursor(last.completed_at, last.id)
                 if has_more and last is not None and last.completed_at is not None
@@ -376,10 +408,17 @@ class RequirementService:
         has_more = len(rows) > RELATED_POSTS_LIMIT
         rows = rows[:RELATED_POSTS_LIMIT]
         last_post = rows[-1][0] if rows else None
+        assignee_map = await self.requirements.assignees_for([requirement.id])
+        me = identity.user.id if isinstance(identity, AuthenticatedUser) else None
+        assignee_rows = assignee_map.get(requirement.id, [])
         return RoadmapDetail(
-            **_roadmap_item(requirement).model_dump(),
+            **_roadmap_item(
+                requirement,
+                [row.name for row in assignee_rows],
+                me is not None and any(row.user_id == me for row in assignee_rows),
+            ).model_dump(),
             content=requirement.content,
-            related_posts=[_post_ref(post, slug) for post, slug in rows],
+            related_posts=[_post_ref(post, slug, name) for post, slug, name in rows],
             related_next_cursor=(
                 encode_cursor(last_post.created_at, last_post.id)
                 if has_more and last_post is not None

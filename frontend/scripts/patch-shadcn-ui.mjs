@@ -18,7 +18,8 @@ function patchButtonVariants(source, { applied }) {
   if (!baseMatch) throw new Error('找不到 cva 的 base class 串');
 
   const base = baseMatch[1];
-  const VARIANT_KEYS = ['default', 'secondary', 'ghost', 'destructive', 'link'];
+  // ghost 单独处理（见下一个补丁）：它需要一条淡边框，而不是 border-transparent。
+  const VARIANT_KEYS = ['default', 'secondary', 'destructive', 'link'];
   const variantHasBorder = (key) => {
     const match = new RegExp(`\\n\\s+${key}:\\s*'([^']*)'`).exec(source);
     return Boolean(match && match[1].startsWith('border-transparent '));
@@ -62,10 +63,23 @@ const PATCHES = [
       if (base.split(/\s+/).includes('border-transparent')) return false;
       return ['default', 'secondary', 'ghost', 'destructive', 'link'].every((key) => {
         const cls = new RegExp(`\\n\\s+${key}:\\s*'([^']*)'`).exec(source)?.[1] ?? '';
-        return cls.startsWith('border-transparent ');
+        return cls.startsWith('border-transparent ') || cls.startsWith('border-border/');
       });
     },
     apply: patchButtonVariants,
+  },
+  {
+    name: 'button: ghost 加一条淡边框，免得看起来只是文本',
+    file: 'src/components/ui/button/index.ts',
+    // ghost 只有 hover 背景，静止状态与正文一模一样（"加载更多" "取消" 等看上去不像按钮）。
+    // 给一条淡边框 + 保留 hover 填充，与 outline（实边框）保持层次差。
+    applied: (source) =>
+      /\n\s+ghost:\s*'border-border\//.test(source),
+    apply(source) {
+      const ghost = /(\n\s+ghost:\s*')(border-transparent )?([^']*)'/.exec(source);
+      if (!ghost) throw new Error('找不到 ghost variant 的 class 串');
+      return source.replace(ghost[0], `${ghost[1]}border-border/70 ${ghost[3]}'`);
+    },
   },
   {
     name: "select: SelectContent 默认 position=popper、bodyLock=false",

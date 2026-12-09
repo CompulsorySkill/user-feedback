@@ -70,14 +70,15 @@ const router = createRouter({
           component: () => import('@/views/AdminRoadmapView.vue'),
         },
         {
+          // 新建 / 编辑共用一张弹窗：路由只是开关，地址仍可收藏、可分享。
           path: 'roadmap/new',
           name: 'admin-roadmap-new',
-          component: () => import('@/views/AdminRoadmapEditView.vue'),
+          component: () => import('@/views/AdminRoadmapView.vue'),
         },
         {
           path: 'roadmap/:id',
           name: 'admin-roadmap-edit',
-          component: () => import('@/views/AdminRoadmapEditView.vue'),
+          component: () => import('@/views/AdminRoadmapView.vue'),
         },
       ],
     },

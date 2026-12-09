@@ -64,7 +64,7 @@ def test_upgrade_creates_all_tables(sqlite_conn: sqlite3.Connection) -> None:
     assert _tables(sqlite_conn) == EXPECTED_TABLES
 
     version = sqlite_conn.execute("SELECT version_num FROM alembic_version").fetchone()
-    assert version == ("0016_requirement_items",)
+    assert version == ("0017_timeline_status_check",)
 
 
 def test_role_migration_resets_historical_admins(tmp_path) -> None:
@@ -346,6 +346,25 @@ def test_post_category_check_constraint(sqlite_conn: sqlite3.Connection) -> None
 
     with pytest.raises(sqlite3.IntegrityError):
         sqlite_conn.execute("UPDATE posts SET category='bogus' WHERE id=?", (post_id,))
+
+
+def test_timeline_status_check_constraint(sqlite_conn: sqlite3.Connection) -> None:
+    """时间线只存分类快照：写 status 值（旧 bug 里的 'open'）必须直接被约束挡住。"""
+    _insert_board(sqlite_conn)
+    post_id = _insert_post(sqlite_conn)
+
+    sqlite_conn.execute(
+        "INSERT INTO post_timeline_events (post_id, event_type, from_status, to_status,"
+        " created_at) VALUES (?, 'category_changed', NULL, 'planned', datetime('now'))",
+        (post_id,),
+    )
+
+    with pytest.raises(sqlite3.IntegrityError):
+        sqlite_conn.execute(
+            "INSERT INTO post_timeline_events (post_id, event_type, from_status,"
+            " created_at) VALUES (?, 'category_changed', 'open', datetime('now'))",
+            (post_id,),
+        )
 
 
 def test_post_tasks_backfill_to_requirements(tmp_path) -> None:

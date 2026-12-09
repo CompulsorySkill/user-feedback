@@ -46,7 +46,7 @@ describe('CategoryBreakdownChart', () => {
     const rows = wrapper.findAll('[data-category-row]');
     expect(rows).toHaveLength(7);
     expect(rows.map((row) => row.get('.text-muted-foreground').text())).toEqual([
-      '待分类',
+      '待处理',
       '待排期',
       '已计划',
       '进行中',
@@ -54,6 +54,19 @@ describe('CategoryBreakdownChart', () => {
       '不计划',
       '重复',
     ]);
+  });
+
+  it('七档按固定顺序循环分配图表色，不会全图一个颜色', () => {
+    const wrapper = mountChart();
+
+    const dots = wrapper.findAll('[data-category-row] span[aria-hidden="true"]');
+    const backgrounds = dots.map((dot) => dot.attributes('style') ?? '');
+    expect(backgrounds[0]).toContain('--chart-1');
+    expect(backgrounds[1]).toContain('--chart-2');
+    // 7 档只有 5 个色：第 6、7 档回到 chart-1 / chart-2。
+    expect(backgrounds[5]).toContain('--chart-1');
+    expect(backgrounds[6]).toContain('--chart-2');
+    expect(new Set(backgrounds).size).toBe(5);
   });
 
   it('显示数量与占比，占比按总数四舍五入', () => {
@@ -77,12 +90,12 @@ describe('CategoryBreakdownChart 悬停提示', () => {
   it('悬停弧段显示该档的名称、数量与占比', async () => {
     const wrapper = mountChart();
 
-    // 第一档（待分类 40/100 = 40%）占 0°～144°：从 12 点顺时针偏 30°。
+    // 第一档（待处理 40/100 = 40%）占 0°～144°：从 12 点顺时针偏 30°。
     hoverAt(wrapper, 80 + 60 * Math.sin(Math.PI / 6), 80 - 60 * Math.cos(Math.PI / 6));
     await wrapper.vm.$nextTick();
 
     const tip = wrapper.get('[data-category-tooltip]');
-    expect(tip.text()).toContain('待分类');
+    expect(tip.text()).toContain('待处理');
     expect(tip.text()).toContain('40');
     expect(tip.text()).toContain('40%');
   });

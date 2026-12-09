@@ -339,6 +339,7 @@ export interface RequirementPostRef {
   post_id: string;
   title: string;
   board_slug: string;
+  board_name: string;
   category: PostCategory | null;
   status: PostStatus;
 }
@@ -388,12 +389,15 @@ export interface RequirementAssigneesInput {
   user_ids: number[];
 }
 
-/** 公开路线图的卡片：没有计数，也没有指派人。 */
+/** 公开路线图的卡片：没有计数，指派人只给展示名。 */
 export interface RoadmapItem {
   id: string;
   title: string;
   status: RequirementStatus;
   priority: RequirementPriority;
+  assignees: string[];
+  /** 当前身份是否已认领；匿名与未认领都是 false。 */
+  assigned_to_me: boolean;
   updated_at: string;
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IconLoader2, IconPlus, IconRefresh, IconTrash } from '@tabler/icons-vue';
 import { computed, onMounted, ref, watch } from 'vue';
-import { RouterLink, useRoute, useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { ApiError } from '@/api/client';
 import {
@@ -17,7 +17,8 @@ import type {
   RequirementSummary,
 } from '@/api/types';
 import { listAdminUsers } from '@/api/users';
-import { Button, buttonVariants } from '@/components/ui/button';
+import RequirementEditorDialog from '@/components/RequirementEditorDialog.vue';
+import { Button } from '@/components/ui/button';
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Input } from '@/components/ui/input';
 import {
@@ -46,10 +47,6 @@ const router = useRouter();
 const confirm = useConfirm();
 const auth = useAuthStore();
 
-const ITEMS: Array<{ value: RequirementSummary['status']; label: string }> = (
-  ['planned', 'started', 'completed'] as RequirementStatus[]
-).map((value) => ({ value, label: REQUIREMENT_STATUS_LABELS[value] }));
-
 const requirements = ref<RequirementSummary[]>([]);
 const admins = ref<AdminUserItem[]>([]);
 const nextCursor = ref<string | null>(null);
@@ -60,7 +57,6 @@ const actionError = ref('');
 const busyId = ref<string | null>(null);
 
 const view = computed<ViewMode>(() => (route.query.view === 'list' ? 'list' : 'board'));
-const statusFilter = ref<'all' | RequirementStatus>('all');
 const priorityFilter = ref<'all' | RequirementPriority>('all');
 const assigneeFilter = ref<AssigneeFilter>('any');
 const publicFilter = ref<'all' | 'public' | 'private'>('all');
@@ -68,7 +64,6 @@ const searchInput = ref('');
 
 const hasFilter = computed(
   () =>
-    statusFilter.value !== 'all' ||
     priorityFilter.value !== 'all' ||
     assigneeFilter.value !== 'any' ||
     publicFilter.value !== 'all' ||
@@ -87,7 +82,6 @@ function currentQuery(cursor: string | null = null) {
   return {
     limit: PAGE_SIZE,
     ...(cursor ? { before: cursor } : {}),
-    status: statusFilter.value === 'all' ? null : [statusFilter.value],
     priority: priorityFilter.value === 'all' ? null : [priorityFilter.value],
     assignee: assigneeFilter.value,
     isPublic: publicFilter.value === 'all' ? null : publicFilter.value === 'public',
@@ -128,11 +122,6 @@ function setView(value: ViewMode): void {
   void router.replace({ query: { ...route.query, view: value === 'list' ? 'list' : undefined } });
 }
 
-function onStatusChange(value: unknown): void {
-  statusFilter.value = String(value ?? 'all') as 'all' | RequirementStatus;
-  void load();
-}
-
 function onPriorityChange(value: unknown): void {
   priorityFilter.value = String(value ?? 'all') as 'all' | RequirementPriority;
   void load();
@@ -153,12 +142,42 @@ function search(): void {
 }
 
 async function reset(): Promise<void> {
-  statusFilter.value = 'all';
   priorityFilter.value = 'all';
   assigneeFilter.value = 'any';
   publicFilter.value = 'all';
   searchInput.value = '';
   await load();
+}
+
+/** 编辑区从独立页面改成弹窗：路由只当「开关」，地址仍可收藏与分享。 */
+const editorOpen = computed({
+  get: () => route.name === 'admin-roadmap-new' || route.name === 'admin-roadmap-edit',
+  set: (value: boolean) => {
+    if (!value) void closeEditor();
+  },
+});
+const editorId = computed(() =>
+  route.name === 'admin-roadmap-edit' ? String(route.params.id) : null,
+);
+const editorPrefillPostId = computed(() =>
+  route.name === 'admin-roadmap-new' && typeof route.query.post === 'string'
+    ? route.query.post
+    : null,
+);
+
+function openEditor(id?: string, postId?: string): void {
+  void router.push(
+    id
+      ? { name: 'admin-roadmap-edit', params: { id } }
+      : { name: 'admin-roadmap-new', query: postId ? { post: postId } : {} },
+  );
+}
+
+async function closeEditor(): Promise<void> {
+  await router.replace({
+    name: 'admin-roadmap',
+    query: route.query.view === 'list' ? { view: 'list' } : {},
+  });
 }
 
 const authId = computed(() => auth.user?.id ?? null);
@@ -213,13 +232,9 @@ watch(view, () => undefined);
 <template>
   <div class="container">
     <header class="page-header flex flex-wrap items-center justify-end gap-3">
-      <RouterLink
-        to="/admin/roadmap/new"
-        data-slot="button"
-        :class="buttonVariants({ variant: 'default', size: 'lg' })"
-      >
+      <Button type="button" size="lg" @click="openEditor()">
         <IconPlus :size="15" :stroke-width="2" /> 新建需求项
-      </RouterLink>
+      </Button>
     </header>
 
     <div class="admin-toolbar">
@@ -234,20 +249,6 @@ watch(view, () => undefined);
           class="min-w-[200px]"
           @keydown.enter.prevent="search"
         />
-      </label>
-      <label class="admin-filter">
-        <span class="field-label">状态</span>
-        <Select :model-value="statusFilter" @update:model-value="onStatusChange">
-          <SelectTrigger size="sm" class="min-w-[120px]" aria-label="按状态筛选">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all" size="sm">全部状态</SelectItem>
-            <SelectItem v-for="item in ITEMS" :key="item.value" :value="item.value" size="sm">
-              {{ item.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
       </label>
       <label class="admin-filter">
         <span class="field-label">优先级</span>
@@ -348,12 +349,13 @@ watch(view, () => undefined);
             class="flex flex-col gap-1.5 rounded-lg border border-border bg-card px-3 py-2.5"
             data-requirement-card
           >
-            <RouterLink
-              :to="`/admin/roadmap/${item.id}`"
-              class="text-sm font-medium text-foreground hover:underline"
+            <button
+              type="button"
+              class="text-left text-sm font-medium text-foreground hover:underline"
+              @click="openEditor(item.id)"
             >
               {{ item.title }}
-            </RouterLink>
+            </button>
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span>优先级 {{ REQUIREMENT_PRIORITY_LABELS[item.priority] }}</span>
               <span>·</span>
@@ -361,6 +363,15 @@ watch(view, () => undefined);
               <span v-if="item.is_public">· 已公开</span>
             </div>
             <div class="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                :disabled="busyId === item.id"
+                @click="openEditor(item.id)"
+              >
+                编辑
+              </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -393,12 +404,13 @@ watch(view, () => undefined);
           data-requirement-row
         >
           <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <RouterLink
-              :to="`/admin/roadmap/${item.id}`"
-              class="truncate text-sm font-medium text-foreground hover:underline"
+            <button
+              type="button"
+              class="truncate text-left text-sm font-medium text-foreground hover:underline"
+              @click="openEditor(item.id)"
             >
               {{ item.title }}
-            </RouterLink>
+            </button>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
               <span>{{ REQUIREMENT_STATUS_LABELS[item.status] }}</span>
               <span>优先级 {{ REQUIREMENT_PRIORITY_LABELS[item.priority] }}</span>
@@ -414,6 +426,15 @@ watch(view, () => undefined);
           </div>
           <div class="flex shrink-0 items-center gap-2 text-xs">
             <span class="text-muted-foreground">{{ formatDateTime(item.updated_at) }}</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              :disabled="busyId === item.id"
+              @click="openEditor(item.id)"
+            >
+              编辑
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -451,5 +472,12 @@ watch(view, () => undefined);
         </div>
       </div>
     </template>
+
+    <RequirementEditorDialog
+      v-model:open="editorOpen"
+      :requirement-id="editorId"
+      :prefill-post-id="editorPrefillPostId"
+      @saved="load"
+    />
   </div>
 </template>

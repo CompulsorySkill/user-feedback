@@ -223,6 +223,7 @@ async function submitLink(): Promise<void> {
         <div class="flex gap-2">
           <Input
             v-model="linkQuery"
+            size="sm"
             maxlength="100"
             placeholder="搜索需求项标题…"
             @keydown.enter.prevent="search"

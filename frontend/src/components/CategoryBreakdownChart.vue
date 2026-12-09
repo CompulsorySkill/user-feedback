@@ -37,8 +37,9 @@ const rows = computed(() =>
 const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0));
 
 const value = (slice: CategorySlice) => slice.count;
-const colorFor = (slice: CategorySlice) =>
-  TONES[props.slices.indexOf(slice) % TONES.length] ?? 'var(--chart-1)';
+// 颜色直接取行上的 color：`rows` 是 `slices` 的展开副本，按 `indexOf` 回查必然是 -1，
+// 全部落到回退色就会读成「饼图只有一个颜色」。
+const colorFor = (slice: CategorySlice & { color: string }) => slice.color;
 
 const chartConfig = computed<ChartConfig>(() =>
   Object.fromEntries(rows.value.map((row) => [row.key, { label: row.label, color: row.color }])),

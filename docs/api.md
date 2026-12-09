@@ -470,9 +470,12 @@ keyset 分页。响应：
 - `planned` / `started` 每栏按 `priority`（高→低）再按 `created_at` 倒序，每栏最多 100 条、不分页；
   `completed` 按 `completed_at` 倒序 keyset 分页（默认 20、最多 100，游标参数 `completed_cursor`）。
 - 详情页的 `related_posts` 按当前身份**过滤不可查看的看板**（与 `/v1/posts/{id}` 同一套 404 语义），
-  每页 20 条（游标参数 `related_cursor`）。
-- 公开响应**不包含任何计数**（不返回 `post_count` / `vote_count` / `comment_count`），
-  也不返回指派人；优先级（高 / 中 / 低）对外可见。
+  每页 20 条（游标参数 `related_cursor`）；页面上的关联反馈卡片用 `board_name` 展示看板名。
+- 公开响应**不包含任何计数**（不返回 `post_count` / `vote_count` / `comment_count`）；
+  优先级（高 / 中 / 低）与**指派人展示名**（`assignees: string[]`）对外可见：
+  只给名字，不带用户 id，没填显示名的人只露邮箱 `@` 之前的部分。
+- 还有 `assigned_to_me: boolean`（当前身份是否已认领）：管理员在公开页直接认领 / 退出时
+  靠它决定显示哪个按钮，匿名访问恒为 `false`。
 - 撤销 `is_public` 或删除后，对外一律 404（沿用「看不见就是不存在」）。
 - 富文本正文里的图片走 `/storage/<key>`（能力 URL，无鉴权），与反馈图片的现状一致。
 

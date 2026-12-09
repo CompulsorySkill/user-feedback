@@ -54,6 +54,7 @@ class RequirementPostRef(BaseModel):
     post_id: uuid.UUID
     title: str
     board_slug: str
+    board_name: str
     category: PostCategory | None
     status: PostStatus
 
@@ -116,12 +117,20 @@ class RequirementPostsRequest(BaseModel):
 
 
 class RoadmapItem(BaseModel):
-    """公开路线图的卡片：标题 + 优先级 + 状态，不携带任何计数。"""
+    """公开路线图的卡片：标题 + 状态 + 优先级 + 指派人展示名。
+
+    仍然**不携带任何计数**（反馈条数、票数）。指派人只给展示名：
+    没有显示名的人回落到邮箱前缀，不在公开页露邮箱。
+    """
 
     id: uuid.UUID
     title: str
     status: RequirementStatus
     priority: RequirementPriority
+    assignees: list[str] = Field(default_factory=list)
+    # 当前身份是否已认领：管理员在公开页直接操作时靠它决定显示「认领」还是「退出」，
+    # 只给当前身份看，不是计数、也不暴露别人的 user id。
+    assigned_to_me: bool = False
     updated_at: datetime
 
     @field_serializer("updated_at")

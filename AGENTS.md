@@ -134,7 +134,7 @@ tests/             每个用例独立 SQLite 库，schema 由迁移链构建
 ### 4.3 数据库与迁移
 
 - **Alembic 是 schema 唯一权威，禁止 `create_all`，禁止启动时自动建表。**
-- 修改模型后生成迁移，保持数字前缀命名（当前 head 为 `0016_requirement_items`）：
+- 修改模型后生成迁移，保持数字前缀命名（当前 head 为 `0017_timeline_status_check`）：
 
 ```bash
 cd backend
@@ -217,9 +217,11 @@ uv run alembic check
 - 按钮统一用 `@/components/ui/button`：尺寸用 `size="lg"`（32px），旧的 `.button`
   系列 class 已删除；需要按钮外观的链接用 `buttonVariants({ variant, size })` 作 `:class`
   并同时加 `data-slot="button"`（布局选择器靠它）。
-  本地改动（重新拉取组件后需保留，已收录进 `pnpm ui:patch`）：base 不再带
-  `border-transparent`，而是下放到 default / secondary / ghost / destructive / link 各
-  variant——否则它会在生成的 CSS 里排在 `border-border` 之后，把 `outline` 的边框颜色盖掉。
+  本地改动（重新拉取组件后需保留，已收录进 `pnpm ui:patch`）：
+  base 不再带`border-transparent`，而是下放到 default / secondary / ghost / destructive / link 各
+  variant——否则它会在生成的 CSS 里排在 `border-border` 之后，把 `outline` 的边框颜色盖掉；
+  此外 `ghost` 的 `border-transparent` 换成淡边框`border-border/70`——它原本只有 hover 背景，
+  静止状态与正文一模一样，「加载更多」「取消」这类按钮看上去不像能点。
 - 下拉用 `@/components/ui/select`，不要用原生 `<select>`；筛选项的「全部」用 `'all'` 哨兵值
   （reka 不允许 `<SelectItem value="">`），取接口参数时再转成 `null`。
   `ui/select/` 有三个本地改动，重新拉取组件后必须保留（前两个已收录进 `pnpm ui:patch`）：
@@ -245,6 +247,10 @@ uv run alembic check
   - 管理页是**单页多页签**（`/admin` → 看板 / 标签 / 用户 / 路线图，
     `views/AdminView.vue` 只放标题与页签，各页签仍走子路由 `/admin/boards` 等，
     保证地址可收藏、守卫在父路由上）；不要再把这几个入口拆回独立导航项；
+  - 需求项的新建 / 编辑是**弹窗**（`components/RequirementEditorDialog.vue`），
+    `/admin/roadmap/new` 与 `/admin/roadmap/:id` 只当开关：路由命中就开窗、关窗就回到
+    `/admin/roadmap`。不要恢复成独立编辑页；公开路线图复用同一张弹窗（仅管理员可见）。
+    弹窗挂载时可能已经是 `open=true`（深链接直开），加载逻辑必须 `watch(open, …, { immediate: true })`。
   - **不要重新引入全站页脚**（站点底部品牌 / 版权条）；帖子详情的操作区
     `post-detail-foot` 不在此列。
 - 桌面端优先，不新增移动端断点或触屏交互。

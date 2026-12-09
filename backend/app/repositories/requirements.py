@@ -185,19 +185,19 @@ class RequirementRepository:
 
     async def posts_for(
         self, requirement_ids: Sequence[uuid.UUID]
-    ) -> dict[uuid.UUID, list[tuple[Post, str]]]:
+    ) -> dict[uuid.UUID, list[tuple[Post, str, str]]]:
         if not requirement_ids:
             return {}
         rows = await self.session.execute(
-            select(PostRequirement.requirement_id, Post, Board.slug)
+            select(PostRequirement.requirement_id, Post, Board.slug, Board.name)
             .join(Post, Post.id == PostRequirement.post_id)
             .join(Board, Board.id == Post.board_id)
             .where(PostRequirement.requirement_id.in_(list(requirement_ids)))
             .order_by(Post.created_at.desc(), Post.id.desc())
         )
-        result: dict[uuid.UUID, list[tuple[Post, str]]] = {}
-        for requirement_id, post, slug in rows.all():
-            result.setdefault(requirement_id, []).append((post, slug))
+        result: dict[uuid.UUID, list[tuple[Post, str, str]]] = {}
+        for requirement_id, post, slug, name in rows.all():
+            result.setdefault(requirement_id, []).append((post, slug, name))
         return result
 
     async def linked_posts_visible(
@@ -207,10 +207,10 @@ class RequirementRepository:
         role: str | None,
         limit: int,
         cursor: Cursor | None = None,
-    ) -> list[tuple[Post, str]]:
+    ) -> list[tuple[Post, str, str]]:
         """公开详情页的关联反馈：按当前身份可见的看板过滤（SQL 侧）。"""
         stmt = (
-            select(Post, Board.slug)
+            select(Post, Board.slug, Board.name)
             .join(PostRequirement, PostRequirement.post_id == Post.id)
             .join(Board, Board.id == Post.board_id)
             .where(PostRequirement.requirement_id == requirement_id)
@@ -224,7 +224,7 @@ class RequirementRepository:
                 tuple_(Post.created_at, Post.id) < tuple_(cursor.created_at, cursor.id)
             )
         rows = await self.session.execute(stmt.limit(limit))
-        return [(post, slug) for post, slug in rows.all()]
+        return [(post, slug, name) for post, slug, name in rows.all()]
 
     async def list_for_post(
         self, post_id: uuid.UUID, *, include_private: bool

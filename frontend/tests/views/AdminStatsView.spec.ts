@@ -288,7 +288,7 @@ describe('AdminStatsView 分布', () => {
     const rows = wrapper.findAll('[data-category-row]');
     expect(rows).toHaveLength(7);
     expect(rows.map((row) => row.text())).toEqual([
-      expect.stringContaining('待分类'),
+      expect.stringContaining('待处理'),
       expect.stringContaining('待排期'),
       expect.stringContaining('已计划'),
       expect.stringContaining('进行中'),

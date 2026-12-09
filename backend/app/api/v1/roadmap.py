@@ -23,9 +23,12 @@ RelatedCursorQuery = Annotated[
 @router.get("", response_model=RoadmapResponse, summary="公开路线图")
 async def get_roadmap(
     service: RequirementServiceDep,
+    identity: IdentityDep,
     completed_cursor: CompletedCursorQuery = None,
 ) -> RoadmapResponse:
-    return await service.roadmap(completed_cursor_raw=completed_cursor)
+    return await service.roadmap(
+        identity=identity, completed_cursor_raw=completed_cursor
+    )
 
 
 @router.get("/{requirement_id}", response_model=RoadmapDetail, summary="公开需求项详情")

@@ -45,7 +45,7 @@ interface FilterOption {
 }
 
 const CATEGORY_FILTERS: FilterOption[] = [
-  { value: 'unclassified', label: '待分类' },
+  { value: 'unclassified', label: '待处理' },
   { value: 'backlog', label: '待排期' },
   { value: 'planned', label: '已计划' },
   { value: 'started', label: '进行中' },

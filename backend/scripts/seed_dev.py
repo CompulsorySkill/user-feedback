@@ -324,6 +324,81 @@ USERS = [
     {"email": "zhouyuan@example.com", "display_name": "周予安", "role": "admin"},
 ]
 
+# 需求项演示数据：覆盖三态、三档优先级、无关联 / 多条关联、私有项（公开路线图不该出现）。
+# hours = (created_hours_ago, started_hours_ago, completed_hours_ago)，None 表示未经历该阶段。
+REQUIREMENTS: list[dict[str, Any]] = [
+    {
+        "title": "支持按标签筛选反馈",
+        "status": "planned",
+        "priority": "high",
+        "is_public": True,
+        "lead": "标签已经能打了，但列表还不能按标签组合筛选，希望补上多选筛选。",
+        "hours": (30, None, None),
+        "assignees": [1],
+        "posts": [0],
+    },
+    {
+        "title": "评论支持 Markdown 快捷输入",
+        "status": "planned",
+        "priority": "medium",
+        "is_public": True,
+        "lead": "写评论时希望直接敲 **加粗** 和 `代码`，不用点工具栏。",
+        "hours": (52, None, None),
+        "assignees": [],
+        "posts": [],
+    },
+    {
+        "title": "反馈详情页显示相关需求项",
+        "status": "started",
+        "priority": "medium",
+        "is_public": True,
+        "lead": "让提反馈的人一眼看到这件事已经进了路线图，减少重复反馈。",
+        "hours": (72, 20, None),
+        "assignees": [0, 3],
+        "posts": [],
+    },
+    {
+        "title": "站内信通知被采纳的反馈",
+        "status": "started",
+        "priority": "high",
+        "is_public": True,
+        "lead": "反馈进入路线图或上线时，通过站内信告知作者，不再依赖邮件。",
+        "hours": (96, 40, None),
+        "assignees": [1],
+        "posts": [],
+    },
+    {
+        "title": "搜索支持拼音匹配",
+        "status": "completed",
+        "priority": "medium",
+        "is_public": True,
+        "lead": "输入 pinfen 也能搜到「评分」，减少输入法切换成本。",
+        "hours": (240, 200, 32),
+        "assignees": [2],
+        "posts": [],
+    },
+    {
+        "title": "公告支持定时发布",
+        "status": "completed",
+        "priority": "low",
+        "is_public": True,
+        "lead": "维护预告希望提前写好后到点自动发布。",
+        "hours": (300, 260, 120),
+        "assignees": [0],
+        "posts": [],
+    },
+    {
+        "title": "移动端适配评估",
+        "status": "planned",
+        "priority": "low",
+        "is_public": False,
+        "lead": "内部讨论项：先评估成本，不承诺排期。",
+        "hours": (18, None, None),
+        "assignees": [],
+        "posts": [],
+    },
+]
+
 # (board_slug, title, category, author_index|None, votes, comments, hours_ago, 简介, 富文本节点)
 POSTS: list[dict[str, Any]] = [
     {
@@ -958,8 +1033,9 @@ async def seed(reset: bool) -> None:
                         name=owner_name,
                     )
                 )
-                timeline = [
-                    ("open", "planned", planned_at, users[0]),
+                timeline: list[tuple[str | None, str, datetime, Any]] = [
+                    # 未分类 → 已计划：from 是「无分类」，写成 None 而不是旧 status 的 "open"。
+                    (None, "planned", planned_at, users[0]),
                     ("planned", "started", started_at, owner),
                 ]
                 if completed_at is not None:
@@ -1015,6 +1091,47 @@ async def seed(reset: bool) -> None:
                     add_mention(post.id, user_id)
             post.comment_count = len(entries)
             comment_total += len(entries)
+
+        for item in REQUIREMENTS:
+            created_hours, started_hours, completed_hours = item["hours"]
+            created_at = NOW - timedelta(hours=created_hours)
+            started_at = NOW - timedelta(hours=started_hours) if started_hours else None
+            completed_at = (
+                NOW - timedelta(hours=completed_hours) if completed_hours else None
+            )
+            owner = users[item["assignees"][0]] if item["assignees"] else None
+            owner_name = (owner.display_name or owner.email) if owner else None
+            requirement = Requirement(
+                title=item["title"],
+                content=build_rich_post([paragraph(item["lead"])], media),
+                status=item["status"],
+                priority=item["priority"],
+                is_public=item["is_public"],
+                started_at=started_at,
+                completed_at=completed_at,
+                completed_by_id=owner.id if completed_at and owner else None,
+                completed_by_name=owner_name if completed_at else None,
+                created_at=created_at,
+                updated_at=completed_at or started_at or created_at,
+            )
+            session.add(requirement)
+            await session.flush()
+            for assignee_index in item["assignees"]:
+                assignee = users[assignee_index]
+                session.add(
+                    RequirementAssignee(
+                        requirement_id=requirement.id,
+                        user_id=assignee.id,
+                        name=assignee.display_name or assignee.email,
+                    )
+                )
+            for post_index in item["posts"]:
+                session.add(
+                    PostRequirement(
+                        post_id=posts[post_index].id,
+                        requirement_id=requirement.id,
+                    )
+                )
 
         for item in CHANGELOGS:
             created_at = NOW - timedelta(hours=item["hours_ago"])
@@ -1081,6 +1198,7 @@ async def seed(reset: bool) -> None:
     print(
         f"种子数据写入完成：{len(BOARDS)} 个看板 / {len(POSTS)} 条反馈 / "
         f"{comment_total} 条评论 / "
+        f"{len(REQUIREMENTS) + 2} 个需求项 / "
         f"{len(CHANGELOGS)} 条更新日志 / {len(ANNOUNCEMENTS)} 条公告"
     )
     if media["cover"]:
