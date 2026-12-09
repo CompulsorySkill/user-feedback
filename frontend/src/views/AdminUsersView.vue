@@ -125,10 +125,6 @@ onMounted(load);
 
 <template>
   <div class="container">
-    <header class="page-header">
-      <h1>用户管理</h1>
-    </header>
-
     <form class="admin-toolbar" @submit.prevent="load">
       <label class="admin-filter">
         <span class="field-label">搜索</span>

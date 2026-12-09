@@ -172,10 +172,7 @@ onMounted(load);
 
 <template>
   <div class="container">
-    <header class="page-header page-header-row">
-      <div>
-        <h1>看板管理</h1>
-      </div>
+    <header class="page-header flex justify-end">
       <Button type="button" @click="openCreate" variant="default" size="lg">
         <IconPlus :size="16" :stroke-width="2" />
         新建看板

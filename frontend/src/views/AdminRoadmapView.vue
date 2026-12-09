@@ -212,8 +212,7 @@ watch(view, () => undefined);
 
 <template>
   <div class="container">
-    <header class="page-header flex flex-wrap items-center justify-between gap-3">
-      <h1>路线图管理</h1>
+    <header class="page-header flex flex-wrap items-center justify-end gap-3">
       <RouterLink
         to="/admin/roadmap/new"
         data-slot="button"

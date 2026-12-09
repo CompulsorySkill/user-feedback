@@ -76,10 +76,6 @@ onMounted(load);
 
 <template>
   <div class="container">
-    <header class="page-header">
-      <h1>标签管理</h1>
-    </header>
-
     <form class="compose tag-admin-form" @submit.prevent="create">
       <div class="field">
         <span class="field-label">新增内置标签</span>

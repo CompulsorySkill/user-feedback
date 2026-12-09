@@ -45,14 +45,7 @@ onUnmounted(() => {
           <RouterLink to="/changelog" class="nav-link">更新日志</RouterLink>
           <RouterLink to="/announcements" class="nav-link">站内公告</RouterLink>
           <RouterLink to="/roadmap" class="nav-link">路线图</RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin/boards" class="nav-link">
-            看板管理
-          </RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin/tags" class="nav-link"> 标签管理 </RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin/users" class="nav-link"> 用户管理 </RouterLink>
-          <RouterLink v-if="auth.isAdmin" to="/admin/roadmap" class="nav-link">
-            路线图管理
-          </RouterLink>
+          <RouterLink v-if="auth.isAdmin" to="/admin" class="nav-link"> 站点管理 </RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin/stats" class="nav-link"> 数据统计 </RouterLink>
           <RouterLink v-if="auth.isAdmin" to="/admin/audit" class="nav-link"> 审计日志 </RouterLink>
         </nav>

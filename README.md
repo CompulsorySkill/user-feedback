@@ -133,10 +133,11 @@ docker compose exec -T backend python -m scripts.cleanup_uploads --grace-hours 2
 | `/b/:slug/new`、`/new` | 发布反馈 |
 | `/post/:id`、`/post/:id/edit` | 反馈详情 / 编辑 |
 | `/announcements`、`/changelog` | 公告与更新日志 |
-| `/admin/roadmap` | 路线图管理：需求项三栏看板 / 列表，筛选、认领、新建与编辑 |
+| `/admin` | 站点管理：看板 / 标签 / 用户 / 路线图 四个页签（非管理员 404） |
+| `/admin/boards`、`/admin/tags`、`/admin/users` | 站点管理页的三个页签（可单独收藏） |
+| `/admin/roadmap` | 路线图页签：需求项三栏看板 / 列表，筛选、认领、新建与编辑 |
 | `/roadmap`、`/roadmap/:id` | 公开路线图（只含 `is_public` 的需求项，不显示任何计数） |
 | `/admin/stats` | 数据统计：指标卡 + 新增趋势 / 分类分布 / 看板分布，`?days=` 取 7 / 30 / 90 |
-| `/admin/*` | 管理员页面（非管理员 404） |
 
 ## 已实现接口
 
