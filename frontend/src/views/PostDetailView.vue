@@ -18,12 +18,12 @@ import AuthorTag from '@/components/AuthorTag.vue';
 import CategoryBadge from '@/components/CategoryBadge.vue';
 import CommentSection from '@/components/CommentSection.vue';
 import PostCategoryControl from '@/components/PostCategoryControl.vue';
+import PostSidebarFeedback from '@/components/PostSidebarFeedback.vue';
 import PostTimeline from '@/components/PostTimeline.vue';
 import RelatedRequirements from '@/components/RelatedRequirements.vue';
 import RichTextRenderer from '@/components/RichTextRenderer.vue';
 import TagList from '@/components/TagList.vue';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import VoteButton from '@/components/VoteButton.vue';
 import { useConfirm } from '@/composables/useConfirm';
 import { useReloadOnIdentityChange } from '@/composables/useReloadOnIdentityChange';
@@ -106,26 +106,12 @@ useReloadOnIdentityChange(() => void load());
       </RouterLink>
 
       <div class="post-detail-layout">
-        <aside class="post-detail-side" aria-label="同看板其他反馈">
-          <h2 class="sidebar-title">同看板反馈</h2>
-          <ul v-if="post.previous.length || post.next.length" class="post-neighbors">
-            <li v-for="item in post.previous" :key="item.id">
-              <RouterLink :to="`/post/${item.id}`" :title="item.title">
-                {{ item.title }}
-              </RouterLink>
-            </li>
-            <li class="post-neighbor-current" aria-current="page">{{ post.title }}</li>
-            <li v-for="item in post.next" :key="item.id">
-              <RouterLink :to="`/post/${item.id}`" :title="item.title">
-                {{ item.title }}
-              </RouterLink>
-            </li>
-          </ul>
-          <Empty v-else class="p-4" data-empty-neighbors>
-            <EmptyHeader>
-              <EmptyTitle>该看板还没有其他反馈。</EmptyTitle>
-            </EmptyHeader>
-          </Empty>
+        <aside class="post-detail-side">
+          <PostSidebarFeedback
+            :post-id="post.id"
+            :post-title="post.title"
+            :board-slug="post.board.slug"
+          />
         </aside>
 
         <div class="post-detail-main">

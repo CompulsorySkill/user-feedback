@@ -192,30 +192,21 @@ async def test_post_detail_anonymous_has_no_author(
     assert response.json()["author_name"] is None
 
 
-async def test_post_detail_lists_five_neighbors_per_side(
+async def test_post_neighbors_split_five_each_side(
     client: AsyncClient, sqlite_conn
 ) -> None:
     board_id = insert_board(sqlite_conn)
-    other_board = insert_board(sqlite_conn, slug="bugs", name="问题反馈")
-    # 同看板 13 条，当前条位于第 7；其他看板的条不应出现
-    titles = [f"t{i}" for i in range(13)]
     ids = [
         insert_post(
             sqlite_conn,
             board_id=board_id,
-            title=title,
+            title=f"t{i}",
             created_at=BASE + timedelta(hours=i),
         )
-        for i, title in enumerate(titles)
+        for i in range(13)
     ]
-    insert_post(
-        sqlite_conn,
-        board_id=other_board,
-        title="别的看板",
-        created_at=BASE + timedelta(hours=5),
-    )
 
-    response = await client.get(f"/api/v1/posts/{ids[6]}")
+    response = await client.get(f"/api/v1/posts/{ids[6]}/neighbors")
 
     assert response.status_code == 200
     body = response.json()
@@ -228,6 +219,106 @@ async def test_post_detail_lists_five_neighbors_per_side(
     ]
     assert [item["title"] for item in body["next"]] == ["t7", "t8", "t9", "t10", "t11"]
     assert body["next"][0]["id"] == str(uuid.UUID(ids[7]))
+
+
+async def test_post_neighbors_fill_from_the_other_side(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    board_id = insert_board(sqlite_conn)
+    ids = [
+        insert_post(
+            sqlite_conn,
+            board_id=board_id,
+            title=f"t{i}",
+            created_at=BASE + timedelta(hours=i),
+        )
+        for i in range(13)
+    ]
+
+    # 停在最早一条：前面没有，后面补齐到 2*limit = 10 条
+    oldest = (await client.get(f"/api/v1/posts/{ids[0]}/neighbors")).json()
+    # 停在倒数第二条：后面只有 1 条，前面补到 9 条
+    second_last = (await client.get(f"/api/v1/posts/{ids[11]}/neighbors")).json()
+
+    assert oldest["previous"] == []
+    assert [item["title"] for item in oldest["next"]] == [f"t{i}" for i in range(1, 11)]
+
+    assert len(second_last["previous"]) == 9
+    assert [item["title"] for item in second_last["next"]] == ["t12"]
+    assert [item["title"] for item in second_last["previous"]][0] == "t2"
+
+
+async def test_post_neighbors_short_board_returns_both_sides(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    board_id = insert_board(sqlite_conn)
+    ids = [
+        insert_post(
+            sqlite_conn,
+            board_id=board_id,
+            title=f"t{i}",
+            created_at=BASE + timedelta(hours=i),
+        )
+        for i in range(3)
+    ]
+
+    body = (await client.get(f"/api/v1/posts/{ids[1]}/neighbors")).json()
+
+    assert [item["title"] for item in body["previous"]] == ["t0"]
+    assert [item["title"] for item in body["next"]] == ["t2"]
+
+
+async def test_post_neighbors_can_be_scoped_to_one_board(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    product = insert_board(sqlite_conn, slug="product", name="功能需求")
+    bugs = insert_board(sqlite_conn, slug="bugs", name="问题反馈")
+    current = insert_post(
+        sqlite_conn,
+        board_id=product,
+        title="当前",
+        created_at=BASE + timedelta(hours=5),
+    )
+    insert_post(sqlite_conn, board_id=product, title="同看板更早", created_at=BASE)
+    insert_post(
+        sqlite_conn,
+        board_id=bugs,
+        title="别的看板更早",
+        created_at=BASE + timedelta(hours=1),
+    )
+    insert_post(
+        sqlite_conn,
+        board_id=bugs,
+        title="别的看板更晚",
+        created_at=BASE + timedelta(hours=9),
+    )
+
+    everything = (await client.get(f"/api/v1/posts/{current}/neighbors")).json()
+    only_bugs = (
+        await client.get(f"/api/v1/posts/{current}/neighbors?board=bugs")
+    ).json()
+
+    # 默认跨看板：两侧都算上，previous 按时间正序
+    assert [item["title"] for item in everything["previous"]] == [
+        "同看板更早",
+        "别的看板更早",
+    ]
+    assert [item["title"] for item in everything["next"]] == ["别的看板更晚"]
+    # 限定看板后只剩该看板的条目（「同看板更早」属于 product，被筛掉）
+    assert [item["title"] for item in only_bugs["previous"]] == ["别的看板更早"]
+    assert [item["title"] for item in only_bugs["next"]] == ["别的看板更晚"]
+
+
+async def test_post_neighbors_unknown_post_returns_404(
+    client: AsyncClient, sqlite_conn
+) -> None:
+    insert_board(sqlite_conn)
+    response = await client.get(
+        "/api/v1/posts/00000000-0000-4000-8000-000000000000/neighbors"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["code"] == "POST_NOT_FOUND"
 
 
 async def test_post_detail_lists_referenced_posts_in_content_order(

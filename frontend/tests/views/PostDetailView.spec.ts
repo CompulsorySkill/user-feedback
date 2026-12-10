@@ -32,6 +32,12 @@ vi.mock('@/components/VoteButton.vue', () => ({
 vi.mock('@/components/PostTimeline.vue', () => ({
   default: { template: '<div class="timeline-stub" />' },
 }));
+vi.mock('@/components/PostSidebarFeedback.vue', () => ({
+  default: {
+    props: ['postId'],
+    template: '<div class="sidebar-feedback-stub" :data-post="postId" />',
+  },
+}));
 vi.mock('@/components/RichTextRenderer.vue', () => ({
   default: { template: '<div class="rich-stub" />' },
 }));
@@ -39,10 +45,6 @@ vi.mock('@/components/PostEditor.vue', () => ({ default: { template: '<div />' }
 vi.mock('@/composables/useConfirm', () => ({ useConfirm: () => async () => true }));
 
 import PostDetailView from '@/views/PostDetailView.vue';
-
-function neighbor(id: string, title: string): { id: string; title: string; created_at: string } {
-  return { id, title, created_at: '2026-03-01T12:00:00Z' };
-}
 
 function detail(overrides: Partial<PostDetail> = {}): PostDetail {
   return {
@@ -74,8 +76,6 @@ function detail(overrides: Partial<PostDetail> = {}): PostDetail {
     can_manage_requirements: false,
     can_reopen: false,
     requirements: [],
-    previous: [],
-    next: [],
     references: [],
     ...overrides,
   };
@@ -102,28 +102,18 @@ async function mountView() {
   return wrapper;
 }
 
-describe('PostDetailView 同看板侧栏', () => {
+describe('PostDetailView 左侧意见反馈列表', () => {
   beforeEach(() => {
     mocks.getPost.mockReset();
   });
 
-  it('左侧列出前后各条并高亮当前反馈，时间线在右侧侧栏', async () => {
-    mocks.getPost.mockResolvedValue(
-      detail({
-        previous: [neighbor('post-1', '更早的一条')],
-        next: [neighbor('post-3', '更晚的一条')],
-      }),
-    );
+  it('左栏挂载意见反馈列表（自带看板筛选），时间线在右栏', async () => {
+    mocks.getPost.mockResolvedValue(detail());
     const wrapper = await mountView();
 
-    const items = wrapper.findAll('.post-neighbors > li');
-    expect(items.map((item) => item.text())).toEqual(['更早的一条', '当前这条反馈', '更晚的一条']);
-    expect(wrapper.find('.post-neighbors a[data-to="/post/post-1"]').exists()).toBe(true);
-    expect(wrapper.find('.post-neighbors a[data-to="/post/post-3"]').exists()).toBe(true);
-    expect(wrapper.find('.post-neighbor-current').attributes('aria-current')).toBe('page');
-    // 时间线搬到了右侧 sticky 侧栏，正文列里不再有它
     const sides = wrapper.findAll('.post-detail-side');
     expect(sides).toHaveLength(2);
+    expect(sides[0]!.get('.sidebar-feedback-stub').attributes('data-post')).toBe('post-2');
     expect(sides[1]!.find('.timeline-stub').exists()).toBe(true);
     expect(wrapper.find('.post-detail-main .timeline-stub').exists()).toBe(false);
   });
@@ -198,13 +188,5 @@ describe('PostDetailView 同看板侧栏', () => {
 
     expect(wrapper.get('.vote-stub').attributes('data-disabled')).toBe('true');
     expect(wrapper.get('.comments-stub').attributes('data-hint')).toBeUndefined();
-  });
-
-  it('看板只有这一条反馈时显示空态', async () => {
-    mocks.getPost.mockResolvedValue(detail());
-    const wrapper = await mountView();
-
-    expect(wrapper.find('.post-neighbors').exists()).toBe(false);
-    expect(wrapper.text()).toContain('该看板还没有其他反馈。');
   });
 });

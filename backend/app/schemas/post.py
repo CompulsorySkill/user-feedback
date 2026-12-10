@@ -70,11 +70,18 @@ class PostTimelineEvent(UTCModel):
 
 
 class PostNeighbor(UTCModel):
-    """同看板的前 / 后一条反馈；详情页侧栏用。"""
+    """详情页左侧列表里的一条：只需要标题与链接用的 id。"""
 
     id: uuid.UUID
     title: str
     created_at: datetime
+
+
+class PostNeighbors(BaseModel):
+    """当前反馈前后的一段窗口；`previous` / `next` 均按时间正序。"""
+
+    previous: list[PostNeighbor] = Field(default_factory=list)
+    next: list[PostNeighbor] = Field(default_factory=list)
 
 
 class PostReference(BaseModel):
@@ -114,8 +121,6 @@ class PostDetail(PostSummary):
     timeline: list[PostTimelineEvent] = Field(default_factory=list)
     # 关联需求项：非管理员只拿到 is_public 的那些。
     requirements: list[PostRequirementRef] = Field(default_factory=list)
-    previous: list[PostNeighbor] = Field(default_factory=list)
-    next: list[PostNeighbor] = Field(default_factory=list)
     references: list[PostReference] = Field(default_factory=list)
 
 

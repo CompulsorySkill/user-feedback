@@ -38,6 +38,7 @@ from app.schemas.post import (
     PostCreateRequest,
     PostDetail,
     PostNeighbor,
+    PostNeighbors,
     PostReference,
     PostRequirementRef,
     PostSummary,
@@ -326,7 +327,6 @@ class PostService:
             post.id, include_private=is_admin
         )
         tag_map = await self.tags.for_posts([post.id])
-        previous, following = await self.posts.neighbors(post)
         ref_ids = referenced_post_ids(post.content)
         ref_titles = await self.posts.titles_for_ids(ref_ids, identity_role(viewer))
         return PostDetail(
@@ -371,6 +371,39 @@ class PostService:
                 )
                 for item in linked
             ],
+            references=[
+                PostReference(id=post_id, title=ref_titles[post_id])
+                for post_id in ref_ids
+                if post_id in ref_titles
+            ],
+        )
+
+    async def neighbors(
+        self,
+        post_id: uuid.UUID,
+        *,
+        limit: int = 5,
+        board_slug: str | None = None,
+        identity: Identity = None,
+    ) -> PostNeighbors:
+        """详情页左侧列表的数据源：默认跨看板，可按看板缩小范围。"""
+        row = await self.posts.get_with_board(post_id)
+        if row is None:
+            raise AppException(404, code="POST_NOT_FOUND", detail="反馈不存在")
+        post, board, _ = row
+        ensure_post_viewable(board, identity)
+        if board_slug is not None:
+            target = await self.boards.get_by_slug(board_slug)
+            if target is None:
+                raise AppException(404, code="BOARD_NOT_FOUND", detail="看板不存在")
+            ensure_board_viewable(target, identity)
+        previous, following = await self.posts.neighbors(
+            post,
+            limit=limit,
+            board_slug=board_slug,
+            role=identity_role(identity),
+        )
+        return PostNeighbors(
             previous=[
                 PostNeighbor(id=row[0], title=row[1], created_at=row[2])
                 for row in previous
@@ -378,11 +411,6 @@ class PostService:
             next=[
                 PostNeighbor(id=row[0], title=row[1], created_at=row[2])
                 for row in following
-            ],
-            references=[
-                PostReference(id=post_id, title=ref_titles[post_id])
-                for post_id in ref_ids
-                if post_id in ref_titles
             ],
         )
 

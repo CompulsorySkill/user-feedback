@@ -227,25 +227,58 @@ class PostRepository:
         return {row[0]: row[1] for row in (await self.session.execute(stmt)).all()}
 
     async def neighbors(
-        self, post: Post, *, limit: int = 5
+        self,
+        post: Post,
+        *,
+        limit: int = 5,
+        board_slug: str | None = None,
+        role: str | None = None,
     ) -> tuple[list[tuple], list[tuple]]:
-        """同看板下比当前反馈早 / 晚的各 limit 条（按 created_at, id 定位）。"""
+        """当前反馈前后的一段窗口：两侧各至多 limit 条，总量不超过 2*limit。
+
+        某侧不够时从另一侧补齐（比如页面停在最新一条时，前面能拉满 2*limit）。
+        先按 2*limit 各取一段再裁剪，补齐不用再查一次。
+        """
         key = tuple_(Post.created_at, Post.id)
         current = (post.created_at, post.id)
+        window = limit * 2
 
-        async def fetch(newer: bool) -> list[tuple]:
-            stmt = select(Post.id, Post.title, Post.created_at).where(
-                Post.board_id == post.board_id,
-                key > current if newer else key < current,
+        async def fetch(after: bool) -> list[tuple]:
+            stmt = (
+                select(Post.id, Post.title, Post.created_at)
+                .join(Board, Board.id == Post.board_id)
+                .where(
+                    Post.id != post.id,
+                    key > current if after else key < current,
+                )
             )
-            if newer:
-                stmt = stmt.order_by(Post.created_at, Post.id)
-            else:
-                stmt = stmt.order_by(Post.created_at.desc(), Post.id.desc())
-            return list((await self.session.execute(stmt.limit(limit))).all())
+            if board_slug is not None:
+                stmt = stmt.where(Board.slug == board_slug)
+            condition = board_view_condition(role)
+            if condition is not None:
+                stmt = stmt.where(condition)
+            order = (
+                (Post.created_at, Post.id)
+                if after
+                else (Post.created_at.desc(), Post.id.desc())
+            )
+            return list(
+                (await self.session.execute(stmt.order_by(*order).limit(window))).all()
+            )
 
-        # 较早的一侧按时间倒序取最近 5 条，再翻回正序展示。
-        return list(reversed(await fetch(False))), await fetch(True)
+        # 两侧都按「离当前最近」排序：较早侧倒序取回，展示时要翻回正序。
+        before = await fetch(False)
+        after = await fetch(True)
+        take_before = min(len(before), limit)
+        take_after = min(len(after), limit)
+        spare = window - take_before - take_after
+        if spare > 0:
+            extra = min(spare, len(before) - take_before)
+            take_before += extra
+            spare -= extra
+        if spare > 0:
+            take_after += min(spare, len(after) - take_after)
+        return list(reversed(before[:take_before])), after[:take_after]
 
     async def delete_with_content(self, post: Post) -> None:
         """显式级联删除，不依赖数据库 FK 开关（测试与服务端连接行为一致）。"""

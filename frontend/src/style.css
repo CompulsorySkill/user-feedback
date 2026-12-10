@@ -493,10 +493,10 @@ code {
 
 /* ---------- 详情与富文本 ---------- */
 
-/* 左：同看板邻居，中：正文与评论，右：浮动时间线 */
+/* 左：意见反馈列表，中：正文与评论，右：浮动时间线 */
 .post-detail-layout {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr) 260px;
+  grid-template-columns: 220px minmax(0, 1fr) 260px;
   gap: 20px;
   align-items: start;
   margin-top: 16px;
@@ -511,44 +511,6 @@ code {
   top: 84px;
   align-self: start;
   min-width: 0;
-}
-
-.post-neighbors {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.post-neighbors a,
-.post-neighbor-current {
-  display: block;
-  overflow: hidden;
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: var(--fs-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.post-neighbors a {
-  color: var(--text-muted);
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.post-neighbors a:hover {
-  background: var(--surface-muted);
-  color: var(--text);
-}
-
-.post-neighbor-current {
-  background: var(--brand-soft);
-  color: var(--brand);
-  font-weight: 600;
 }
 
 .post-detail,

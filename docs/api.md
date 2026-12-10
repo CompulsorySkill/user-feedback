@@ -134,16 +134,11 @@ closed_at: (作者关闭时非空，与 category 无关，但同样会让 status
   "can_manage_category": false,
   "can_manage_requirements": false,
   "can_reopen": false,
-  "previous": [
-    { "id": "...", "title": "更早的一条", "created_at": "2026-04-28T12:00:00+00:00" }
-  ],
-  "next": [],
   "references": [{ "id": "...", "title": "被引用的反馈" }]
 }
 ```
 
-- `previous` / `next`：同看板下比当前反馈更早 / 更晚的各 5 条（`(created_at, id)` 排序，均按时间正序返回），
-  供详情页左侧相邻反馈列表使用；不区分状态，不含当前这条。
+- 详情页左侧的「意见反馈」列表走 `GET /v1/posts/{id}/neighbors`，不塞进详情响应。
 
 - `event_type`：`created` / `category_changed` / `closed_by_author` / `reopened` / `edited`。
   `from_status` / `to_status` 两列承载**分类值**（列名沿用历史命名，`null` = 未分类）。
@@ -603,6 +598,7 @@ keyset 分页。响应：
 | GET | `/v1/admin/boards` | 管理员；与公开接口返回同一集合 |
 | POST / PATCH / DELETE | `/v1/admin/boards[/{id}]` | 管理员；`permissions` 只合并传入的两个键，`act` 比 `view` 宽松时 422；非空看板默认 `409 BOARD_NOT_EMPTY`，带 `force=true` 级联删除 |
 | GET | `/v1/posts/{id}` | 公开（返回 `category` / `status` / 时间线 / 相关需求项与能力位；不可查看的看板返回 404） |
+| GET | `/v1/posts/{id}/neighbors` | 公开；详情页左侧列表，前后各至多 5 条（`limit=` 1–10），某侧不足时由另一侧补齐，支持 `board=` 缩小范围 |
 | PATCH | `/v1/posts/{id}` | 作者（登录或匿名 cookie） / 管理员；可改 `title` / `content` / `tags` / `contact` / `board_slug`（匿名作者不能迁看板） |
 | DELETE | `/v1/posts/{id}` | 管理员；级联删除评论、投票与标签关联 |
 | PATCH | `/v1/posts/{id}/category` | 管理员；`{category: <值>|null}`，`status` 由它派生 |

@@ -24,6 +24,7 @@ from app.schemas.post import (
     AuthorFacet,
     PostCategoryUpdate,
     PostDetail,
+    PostNeighbors,
     PostSummary,
     PostUpdateRequest,
 )
@@ -115,6 +116,23 @@ async def get_post(
     post_id: uuid.UUID, identity: IdentityDep, service: PostServiceDep
 ) -> PostDetail:
     return await service.get(post_id, identity)
+
+
+@router.get(
+    "/{post_id}/neighbors",
+    response_model=PostNeighbors,
+    summary="详情页左侧的意见反馈列表",
+)
+async def get_post_neighbors(
+    post_id: uuid.UUID,
+    identity: IdentityDep,
+    service: PostServiceDep,
+    board: BoardQuery = None,
+    limit: Annotated[int, Query(ge=1, le=10, description="每侧至多条数")] = 5,
+) -> PostNeighbors:
+    return await service.neighbors(
+        post_id, limit=limit, board_slug=board, identity=identity
+    )
 
 
 @router.delete(

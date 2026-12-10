@@ -134,22 +134,25 @@ export interface PostDetail extends PostSummary {
   timeline: PostTimelineEvent[];
   /** 关联需求项：非管理员只拿到公开的那些。 */
   requirements: PostRequirementRef[];
-  /** 同看板更早 / 更晚的各 5 条，均按时间正序。 */
-  previous: PostNeighbor[];
-  next: PostNeighbor[];
   /** 正文里 postRef 节点引用的其他反馈，按出现顺序。 */
   references: PostReference[];
+}
+
+export interface PostReference {
+  id: string;
+  title: string;
+}
+
+/** 详情页左侧列表：当前反馈前后各至多 5 条，某侧不足时由另一侧补齐。 */
+export interface PostNeighbors {
+  previous: PostNeighbor[];
+  next: PostNeighbor[];
 }
 
 export interface PostNeighbor {
   id: string;
   title: string;
   created_at: string;
-}
-
-export interface PostReference {
-  id: string;
-  title: string;
 }
 
 export interface ChangelogSummary {
